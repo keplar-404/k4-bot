@@ -134,26 +134,6 @@ export async function r2ToComputer(
 		: { error: `Copy to the computer failed: ${r.stderr.trim()}` };
 }
 
-/**
- * Bytes made by a media tool, saved on the agent's computer (not given to the user:
- * that is share_file's job). A command's output can't carry binary data, so the bytes
- * pass through a short-lived R2 object that is deleted right after.
- */
-export async function toComputer(
-	ctx: Ctx,
-	name: string,
-	type: string,
-	bytes: Uint8Array,
-): Promise<{ path: string } | Failed> {
-	// A time prefix keeps two results with the same name apart.
-	const unique = `${Date.now().toString(36)}-${name}`;
-	const temp = await saveBytes(ctx, unique, type, bytes);
-	if ("error" in temp) return temp;
-	const copied = await r2ToComputer(ctx, temp.key, unique, "Media");
-	await deleteFile(temp.key).catch(() => {});
-	return copied;
-}
-
 // eve resends a fileUrl on every later model call, so it must last the session.
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 

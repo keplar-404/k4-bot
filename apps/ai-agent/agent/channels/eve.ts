@@ -1,6 +1,10 @@
 import { userFromBearer } from "@repo/shared/auth";
 import { pickedMcp } from "@repo/shared/mcp";
-import { findVisionModel, pickEffort } from "@repo/shared/models";
+import {
+	findVisionModel,
+	isImageModelId,
+	pickEffort,
+} from "@repo/shared/models";
 import { resolveModel } from "@repo/shared/providers";
 import { overLimit } from "@repo/shared/rate-limit";
 import { agentEvent, chat } from "@repo/shared/schema";
@@ -164,6 +168,7 @@ export default eveChannel({
 			mode,
 			reseed,
 			vision,
+			image,
 			mcp,
 			tz,
 			...rest
@@ -187,6 +192,8 @@ export default eveChannel({
 					model: model.id,
 					mode: safeMode,
 					vision: findVisionModel(vision).id,
+					// The image model picked in the prompt bar (media tool's default).
+					...(isImageModelId(image) ? { image } : {}),
 					// Servers picked with @ (names only; instructions/mcp.ts checks they're the user's).
 					mcp: pickedMcp(mcp),
 					...(effort ? { reasoning: effort } : {}),

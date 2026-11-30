@@ -140,8 +140,10 @@ export function pickEffort(
  * default (free when one exists). From OpenRouter's live list (2026-11-21).
  */
 export const mediaModels = {
+	// No free image model is left (GET /api/v1/images/models, 2026-11-30). The user
+	// picks any of OpenRouter's image models in the prompt bar (isImageModelId).
 	image: [
-		{ id: "recraft/recraft-v4.1-flash-v2:free" },
+		{ id: "google/gemini-3.1-flash-image" }, // Nano Banana 2
 		{ id: "bytedance-seed/seedream-5-5" },
 	],
 	// The free HeyGen voice returns raw PCM only, which a browser can't play.
@@ -166,6 +168,14 @@ export const mediaModels = {
 		{ id: "google/lyria-3-pro-preview" },
 	],
 };
+
+/**
+ * An OpenRouter image model id the browser may send ("google/gemini-3.1-flash-image").
+ * Any of OpenRouter's image models, so only the shape is checked: it only goes into the
+ * JSON body of the images call, and OpenRouter refuses ids it doesn't serve.
+ */
+export const isImageModelId = (v: unknown): v is string =>
+	typeof v === "string" && /^[a-z0-9-]+\/[a-z0-9.:-]{1,100}$/i.test(v);
 
 /** The requested media model if allowed, else that kind's default. */
 export function pickMediaModel<K extends keyof typeof mediaModels>(

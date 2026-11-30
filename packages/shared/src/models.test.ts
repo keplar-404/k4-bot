@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
 	defaultModelId,
 	findModel,
+	isImageModelId,
 	pickEffort,
 	pickMediaModel,
 } from "./models";
@@ -28,12 +29,22 @@ test("effort must be one the model supports", () => {
 	expect(pickEffort(findModel(defaultModelId), "high")).toBeUndefined(); // no effort control
 });
 
-test("media tools only use allowlisted models, free first", () => {
-	expect(pickMediaModel("image").id).toEndWith(":free");
-	expect(pickMediaModel("image", "openai/something-expensive").id).toEndWith(
-		":free",
+test("media tools only use allowlisted models, the default first", () => {
+	const nanoBanana = "google/gemini-3.1-flash-image";
+	expect(pickMediaModel("image").id).toBe(nanoBanana);
+	expect(pickMediaModel("image", "openai/something-expensive").id).toBe(
+		nanoBanana,
 	);
 	expect(pickMediaModel("image", "bytedance-seed/seedream-5-5").id).toBe(
 		"bytedance-seed/seedream-5-5",
 	);
+});
+
+test("image model ids: OpenRouter's shape only", () => {
+	expect(isImageModelId("google/gemini-3.1-flash-image")).toBe(true);
+	expect(isImageModelId("recraft/recraft-v4.1-flash-v2:free")).toBe(true);
+	expect(isImageModelId("gemini")).toBe(false);
+	expect(isImageModelId("a/b/c")).toBe(false);
+	expect(isImageModelId('google/x"}')).toBe(false);
+	expect(isImageModelId(42)).toBe(false);
 });

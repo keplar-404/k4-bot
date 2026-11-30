@@ -3,6 +3,8 @@
 import {
 	defaultModelId,
 	type Effort,
+	isImageModelId,
+	mediaModels,
 	models,
 	visionModels,
 } from "@repo/shared/models";
@@ -36,6 +38,7 @@ import {
 import { OpenRequests } from "@/components/chat/open-requests";
 import {
 	defaultMode,
+	ImagePicker,
 	ModelPicker,
 	ModePicker,
 	VisionPicker,
@@ -245,6 +248,11 @@ export function Chat({
 	const [effort, setEffort] = useState<Effort>();
 	const [vision, setVision] = useStored("k4.vision", visionModels[0].id, (v) =>
 		visionModels.some((m) => m.id === v),
+	);
+	const [image, setImage] = useStored(
+		"k4.image",
+		mediaModels.image[0].id,
+		isImageModelId,
 	);
 	const current = modelIn(own, model);
 	const textOnly = current.vision === false;
@@ -458,6 +466,7 @@ export function Chat({
 					reasoning: effort ?? null,
 					mode,
 					vision,
+					image,
 					// The user's time zone: the agent adds their local time to the message.
 					tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
 					...(mcp.length ? { mcp } : {}),
@@ -733,6 +742,7 @@ export function Chat({
 								onEffort={setEffort}
 							/>
 							{textOnly && <VisionPicker value={vision} onChange={setVision} />}
+							<ImagePicker value={image} onChange={setImage} />
 							<ModePicker value={mode} onChange={setMode} />
 							{running && !input.trim() ? (
 								<InputGroupButton

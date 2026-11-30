@@ -1,8 +1,7 @@
 // Text → video through OpenRouter's async video API (docs: guides/overview/multimodal/
 // video-generation): submit, poll until completed, download. A workflow tool, so the
-// waits between polls hold no compute (eve docs: tools/workflows). The video is saved
-// on the agent's computer in ~/Media, like the media tool's results; share_file gives
-// it to the user. Paid: Ask mode confirms each call (agent.ts), 3 per user per day.
+// waits between polls hold no compute (eve docs: tools/workflows). The video goes
+// straight to R2 as a download card, like the media tool's results. Paid: Ask mode confirms each call (agent.ts), 3 per user per day.
 import { pickMediaModel } from "@repo/shared/models";
 import {
 	defineDynamic,
@@ -12,7 +11,7 @@ import {
 import { sleep } from "eve/workflow";
 import { z } from "zod";
 import { appUserId } from "../lib/db";
-import { toComputer } from "../lib/files";
+import { saveBytes } from "../lib/files";
 import { openrouter, overQuota } from "../lib/media";
 import { notInPlan } from "../lib/mode";
 
@@ -30,7 +29,7 @@ type Failed = { error: string };
 
 const tool = defineWorkflowTool({
 	description:
-		"Make a short video from a text prompt (paid; takes a few minutes). Saved on your computer in ~/Media; call share_file to give it to the user. Describe the scene, camera and mood in `prompt`. Defaults: 5 s, 480p, 16:9; use higher resolution only when the user asks.",
+		"Make a short video from a text prompt (paid; takes a few minutes). The user gets it at once as a download card; the result's `key` is its file id (download_file copies it to your computer). Describe the scene, camera and mood in `prompt`. Defaults: 5 s, 480p, 16:9; use higher resolution only when the user asks.",
 	inputSchema,
 	async execute(input, ctx) {
 		"use workflow";
@@ -99,7 +98,7 @@ async function save(ctx: WorkflowStepToolContext, id: string) {
 	const type =
 		res.headers.get("content-type")?.split(";")[0].trim() || "video/mp4";
 	const bytes = new Uint8Array(await res.arrayBuffer());
-	return toComputer(ctx, "video.mp4", type, bytes);
+	return saveBytes(ctx, "video.mp4", type, bytes);
 }
 
 export default defineDynamic(notInPlan(tool));

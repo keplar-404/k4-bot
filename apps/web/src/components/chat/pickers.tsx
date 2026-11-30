@@ -10,6 +10,7 @@ import {
 	CheckIcon,
 	ChevronDownIcon,
 	EyeIcon,
+	ImageIcon,
 	KeyRoundIcon,
 	ListChecksIcon,
 	MessageCircleQuestionIcon,
@@ -17,7 +18,7 @@ import {
 	SparklesIcon,
 	ZapIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -374,5 +375,144 @@ export function VisionPicker({ value, onChange }: PickerProps) {
 				</DropdownMenuGroup>
 			</DropdownMenuContent>
 		</DropdownMenu>
+	);
+}
+
+// OpenRouter's live list of image models (public, no key; docs: image-generation),
+// once per page load. Names read "Google: Nano Banana 2 (...)": the lab, then the model.
+type ImageModel = { id: string; name: string; lab: string };
+let imageList: Promise<ImageModel[]> | undefined;
+const getImageModels = () => {
+	imageList ??= fetch("https://openrouter.ai/api/v1/images/models")
+		.then((r) => (r.ok ? r.json() : { data: [] }))
+		.then(({ data }: { data: { id: string; name: string }[] }) =>
+			data.map(({ id, name }) => {
+				const [lab, rest] = name.includes(": ")
+					? name.split(": ", 2)
+					: ["", name];
+				return { id, name: rest, lab: lab || id.split("/")[0] };
+			}),
+		)
+		.catch(() => {
+			imageList = undefined; // try again next time the picker opens
+			return [];
+		});
+	return imageList;
+};
+
+// The model the media tool makes images with: any of OpenRouter's image models.
+export function ImagePicker({ value, onChange }: PickerProps) {
+	const [open, setOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const [all, setAll] = useState<ImageModel[]>([]);
+	useEffect(() => {
+		void getImageModels().then(setAll);
+	}, []);
+	const current = all.find((x) => x.id === value);
+	const q = query.trim().toLowerCase();
+	const shown = all.filter((x) =>
+		`${x.name} ${x.lab} ${x.id}`.toLowerCase().includes(q),
+	);
+	const labs = [...new Set(shown.map((x) => x.lab))];
+	const close = () => {
+		setOpen(false);
+		setQuery("");
+	};
+	const choose = (id: string) => {
+		onChange(id);
+		close();
+	};
+	return (
+		<Popover
+			open={open}
+			onOpenChange={(o) => {
+				if (!o) return close();
+				void getImageModels().then(setAll);
+				setOpen(true);
+			}}
+		>
+			<PopoverTrigger
+				render={
+					<InputGroupButton
+						size="sm"
+						variant="outline"
+						aria-label={`Image model: ${current?.name ?? value}`}
+						title="Makes images for this chat"
+						className="min-w-0"
+					/>
+				}
+			>
+				<ImageIcon />
+				<span className="hidden max-w-32 truncate sm:inline">
+					{current?.name ?? value.split("/").pop()}
+				</span>
+				<ChevronDownIcon />
+			</PopoverTrigger>
+			<PopoverContent
+				align="start"
+				side="top"
+				className="w-[min(22rem,calc(100vw-1.5rem))] gap-0 overflow-hidden p-0"
+			>
+				<label className="flex items-center gap-2 border-b px-3 text-muted-foreground">
+					<SearchIcon className="size-3.5 shrink-0" />
+					<input
+						// biome-ignore lint/a11y/noAutofocus: the panel opens to search
+						autoFocus
+						value={query}
+						onChange={(ev) => setQuery(ev.target.value)}
+						onKeyDown={(ev) => {
+							if (ev.key === "Enter" && shown[0]) {
+								ev.preventDefault();
+								choose(shown[0].id);
+							}
+						}}
+						placeholder="Search image models"
+						aria-label="Search image models"
+						className="h-9 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+					/>
+				</label>
+				<div className="max-h-[min(18rem,45vh)] scroll-fade-y scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent overflow-y-auto overscroll-contain p-1">
+					<Glide items="[data-model]" />
+					{labs.length === 0 && (
+						<p className="px-3 py-6 text-center text-xs text-muted-foreground">
+							{all.length ? `No models match “${query}”.` : "Loading models…"}
+						</p>
+					)}
+					{labs.map((lab) => (
+						<div key={lab}>
+							<p className="px-2 pt-2 pb-1 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
+								{lab}
+							</p>
+							{shown
+								.filter((x) => x.lab === lab)
+								.map((item) => {
+									const on = item.id === value;
+									return (
+										<button
+											key={item.id}
+											type="button"
+											data-model
+											aria-pressed={on}
+											title={item.id}
+											onClick={() => choose(item.id)}
+											className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+										>
+											<ProviderLogo provider={lab} />
+											<span
+												className={`truncate ${on ? "font-medium" : "text-foreground/80"}`}
+											>
+												{item.name}
+											</span>
+											<CheckIcon
+												className={`ml-auto size-3.5 shrink-0 ${on ? "" : "invisible"}`}
+											/>
+										</button>
+									);
+								})}
+						</div>
+					))}
+				</div>
+			</PopoverContent>
+		</Popover>
 	);
 }

@@ -10,7 +10,7 @@ import { notInPlan } from "../lib/mode";
 
 const tool = defineTool({
 	description:
-		"Copy a file from the chat (one the user attached, or one you shared) onto your computer, into ~/Uploads, by its file id. Use it only when you need the file on the computer (to edit, convert or open it).",
+		"Copy a file from the chat (one the user attached, one you shared, or media you made) onto your computer, into ~/Uploads, by its file id. Use it only when you need the file on the computer (to edit, convert or open it).",
 	inputSchema: z.object({ fileId: z.string().min(1).max(1024) }),
 	label: { start: () => "Copy the file to the computer" },
 	async execute({ fileId }, ctx) {

@@ -81,6 +81,9 @@ export function UserMessage({ message }: { message: EveMessage }) {
 	);
 }
 
+// Tools whose result is a file in R2 ({ key, name, size, type }): a download card.
+const FILE_TOOLS = new Set(["share_file", "media", "video"]);
+
 // A turn reads as one unit: a "Steps" block (thinking, tools, narration) that is
 // open and shimmering while the agent works and folds to a one-line summary when
 // it is done, followed by the final reply. Nothing here keeps its own copy of
@@ -97,10 +100,11 @@ export function AssistantMessage({
 }) {
 	const { steps, reply } = splitTurn(message.parts, order);
 	const running = streaming || steps.some(isRunning);
-	// Files the agent gave the user (share_file) show under the reply, not in folded Steps.
+	// Files the agent gave the user (share_file, and media it made) show under the reply,
+	// not in folded Steps.
 	const files = message.parts.flatMap((p) => {
 		const f = (
-			p.type === "tool" && p.name === "share_file" ? p.output : undefined
+			p.type === "tool" && FILE_TOOLS.has(p.name) ? p.output : undefined
 		) as
 			| { key?: unknown; name?: unknown; size?: unknown; type?: unknown }
 			| undefined;

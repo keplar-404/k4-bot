@@ -138,6 +138,8 @@ function disposition(name: string, inline = false) {
 	return `${inline ? "inline" : "attachment"}; filename="${name.replace(/["\\\r\n]/g, "_")}"`;
 }
 
+const MAX_PRESIGN_SECONDS = 7 * 24 * 60 * 60;
+
 export async function presignDownload(
 	key: string,
 	name: string,
@@ -158,12 +160,16 @@ export async function presignDownload(
 		}),
 		// Signed at the start of the current window, so a file keeps the same URL for
 		// that window and the browser serves it from its cache. Still valid >= expiresIn.
-		{
-			signingDate: new Date(
-				Math.floor(Date.now() / (expiresIn * 1000)) * expiresIn * 1000,
-			),
-			expiresIn: expiresIn * 2,
-		},
+		// SigV4 caps a signature at 7 days, so a link that long is signed now instead.
+		// ponytail: no cache-stable URL for long links; fine while only the agent asks for them.
+		expiresIn * 2 <= MAX_PRESIGN_SECONDS
+			? {
+					signingDate: new Date(
+						Math.floor(Date.now() / (expiresIn * 1000)) * expiresIn * 1000,
+					),
+					expiresIn: expiresIn * 2,
+				}
+			: { expiresIn: Math.min(expiresIn, MAX_PRESIGN_SECONDS) },
 	);
 }
 
