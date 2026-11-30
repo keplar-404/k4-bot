@@ -32,7 +32,10 @@ Transport: browser -> `/eve/v1/*` (same origin; Next proxies to `apps/ai-agent` 
 | `components/chat/chat-stats.tsx` | 104 | One-line usage stats under the composer |
 | `components/chat/voice.ts` | 99 | `useDictation` (mic -> backend STT), `speak`/`stopSpeaking` (browser TTS) |
 | `components/app-sidebar.tsx` | 110 | Sidebar shell (header, search box, groups, routines, history, user) |
-| `components/chat-history.tsx` | 125 | "Recent" chat list, delete, cached list |
+| `components/chat-history.tsx` | 125 | "Recent" chat list, edit/delete action, cached list |
+| `features/agents/new-agent.tsx` | | Sidebar "New chat" button + popup (name, instructions); Ctrl/Cmd K opens it |
+| `features/agents/edit-agent.tsx` | | A chat's edit action: popup with Change (name, instructions) and Delete |
+| `features/agents/agent-form.tsx` | | Shared name + instructions form |
 | `components/nav-groups.tsx` | 160 | **Static placeholder** "Groups" |
 | `components/dashboard-shell.tsx` | 119 | Header + resizable [chat \| right panel], mobile sheet |
 | `app/dashboard/layout.tsx` | 24 | Session guard, `SidebarProvider`, `ChatCacheOwner`, `AppSidebar`, `DashboardShell` |
@@ -55,10 +58,10 @@ RootLayout (app/layout.tsx)  [Inter + JetBrains Mono, ThemeProvider(next-themes,
    └─ SidebarProvider (ui/sidebar.tsx; cookie sidebar_state, Ctrl/Cmd+B)
       ├─ ChatCacheOwner(userId)
       ├─ AppSidebar(user)
-      │   ├─ header: logo link, "New chat" link (Kbd "Ctrl K" - hint only), collapsed search icon, search input (static)
+      │   ├─ header: logo link, NewAgentButton ("New chat" popup, Ctrl/Cmd K), collapsed search icon, search input (static)
       │   ├─ NavGroups (static placeholder)
       │   ├─ RoutinesGroup (features/routines - other agent)
-      │   ├─ ChatHistory ("Recent": list, delete)
+      │   ├─ ChatHistory ("Recent": list, EditAgentAction: change / delete)
       │   └─ NavUser (settings dialog, logout -> clearChatCache)
       └─ SidebarInset
          └─ DashboardShell
@@ -128,7 +131,7 @@ Other internals:
 - Store side-effects (chat.tsx:346-391) computed in one pass over `agent.messages`: tool parts named `computer_*`, `browser`, `app` => computer steps; running `profile__*` tools => `setMemoryBusy(true)` (locks Settings > Memory); running computer tools => `setComputerBusy(true)` (dashboard auto-opens the Computer tab); a running `ask_question` after computer use also counts as "using computer" (captcha / sign-in by hand). `setComputerSteps`, `setComputerSession(eveSessionId, chatId)` publish to `lib/chat-ui.ts`.
 - `send(text, dead_, picked)` (chat.tsx:404): ignore empty/while resuming; `menu.compose(text)` turns chips back into text; create chat if needed; build message (see upload below); `agent.send(message, {clientContext})`; on failure restores the input (`setInput(t)`), or retries once on a new session when the error is dead-session.
 - Steering: messages sent while a turn runs "steer" the current turn (placeholder shows "Steer the assistant..."); Stop button shows only when `running && !input.trim()` and calls `agent.cancel()`.
-- `clientContext` sent: `{ model, reasoning: effort ?? null, mode, vision, tz (Intl timeZone), mcp? (names), reseed? }`. The agent validates it in `onMessage` (`apps/ai-agent/agent/channels/eve.ts`): model via `resolveModel`, effort via `pickEffort`, mode coerced to one of `ask|plan|full` (default `ask`), vision via `findVisionModel`, tz via `validTimezone`, mcp via `pickedMcp`; local time is appended to `clientContext` as `userLocalTime` (not to the instructions) to keep the cached prompt prefix stable.
+- `clientContext` sent: `{ model, reasoning: effort ?? null, mode, vision, tz (Intl timeZone), mcp? (names), chats? (chat ids picked with @), reseed? }`. The agent validates it in `onMessage` (`apps/ai-agent/agent/channels/eve.ts`): model via `resolveModel`, effort via `pickEffort`, mode coerced to one of `ask|plan|full` (default `ask`), vision via `findVisionModel`, tz via `validTimezone`, mcp via `pickedMcp`; local time is appended to `clientContext` as `userLocalTime` (not to the instructions) to keep the cached prompt prefix stable.
 
 ### 3 Complete user flow
 1. Open `/dashboard/chat` (empty state "What should we do?" + two suggestion buttons: "Search the web for this week's top AI news." and "What can you do?"; shown only when idle and empty).
@@ -309,9 +312,13 @@ none in this feature (R2 key prefix from `chatPrefix(userId, chatId)` in `@repo/
 Quick insertion of tools, apps, MCP servers, modes, media commands and user skills into a message.
 
 ### 2 How it works
-`usePromptMenu` (prompt-menu.tsx:165) watches the draft with `tokenOf(draft)`: regex `/(^|\s)([@/])([\w-]*)$/` - an `@word` or `/word` at the end of the draft, preceded by start/whitespace. `plus` (the + button) forces the `@` menu with its own search box. Picked apps/commands become **chips** (keys start with `@` or `/`); `compose(text)` returns app chips' text, then command chip text, then typed text (e.g. `@Gmail Search the web for ...`). `pickedMcp()` returns names from chips whose key starts `@mcp:`; sent in `clientContext.mcp`. Chips cleared after send.
+`usePromptMenu` watches the draft with `tokenOf(draft)`: regex `/(^|\s)([@/])([\w-]*)$/` - an `@word` or `/word` at the end of the draft, preceded by start/whitespace (a newline counts, so commands work on any line). `plus` (the + button) forces the `@` menu with its own search box. Picked apps and MCP servers become **chips** (keys start with `@`); `compose(text)` returns the chips' text, then the typed text (e.g. `@Gmail ...`). `pickedMcp()` returns names from chips whose key starts `@mcp:`; sent in `clientContext.mcp`. Chips cleared after send.
 
-**`@` menu rows** (filtered by query): Tools: "Add photos & files" (opens file picker; desc "Send a message first" when no session), "Web search" (command chip `/search` text "Search the web for "); "Your servers" (user's MCP servers, `GET /api/me/mcp` -> `{servers:[{name,host,auth,connected}]}`; chip text `@<name> `); "Apps": with no query -> connected apps (`GET /api/me/apps/all` -> `{connected, apps, cursor}`) then the 10 hard-coded COMMON apps (Gmail, Google Calendar, Drive, Sheets, Docs, Slack, Notion, GitHub, Linear, Outlook); with a query -> backend search, 200 ms debounce, paged by cursor (20/page), infinite scroll (`onEnd` when within 3 rows / 80 px of end). Unconnected apps show a "Connect" link (`POST /api/me/apps/:slug/connect {returnTo}` -> redirect). Search box placeholder "Search 1,800+ apps". Footer "Connected apps first. Search to find any other app".
+**Other chats' agents (`@` > Chats).** The `@` menu lists up to 5 of the user's other chats (matching the typed word; the open chat is left out) from the sidebar's IndexedDB list (`getCachedList`), so opening it makes no request. Picking one adds a chip (`@chat:<id>`, text `@<title> `); `menu.pickedChats()` sends the ids as `clientContext.chats`, and a resend on a dead session keeps them. The agent hands the task to a helper playing that chat's agent and answers with its reply (agent-core doc, `instructions/ask-chat.ts`). The other chat isn't changed. Full write-up: [chat-agent-mentions.md](./chat-agent-mentions.md).
+
+**`/` commands stay in the text** where they are typed, like skills, so several mix in one message, on one line or many: `/search latest ai news /image a banner`. `write(name)` replaces the typed `/word` with the command. The `COMMANDS` table (prompt-menu.tsx) lists each one; `commandsIn(text)` returns the known commands in a text (regex `(?:^|\s)(\/[\w-]+)(?=\s|$)`). The agent reads what each command means from the "Commands" section of `agent/instructions.md`; each applies to the text after it, up to the next command.
+
+**`@` menu rows** (filtered by query): Tools: "Add photos & files" (opens file picker; desc "Send a message first" when no session), "Web search" (writes `/search ` into the draft); "Your servers" (user's MCP servers, `GET /api/me/mcp` -> `{servers:[{name,host,auth,connected}]}`; chip text `@<name> `); "Apps": with no query -> connected apps (`GET /api/me/apps/all` -> `{connected, apps, cursor}`) then the 10 hard-coded COMMON apps (Gmail, Google Calendar, Drive, Sheets, Docs, Slack, Notion, GitHub, Linear, Outlook); with a query -> backend search, 200 ms debounce, paged by cursor (20/page), infinite scroll (`onEnd` when within 3 rows / 80 px of end). Unconnected apps show a "Connect" link (`POST /api/me/apps/:slug/connect {returnTo}` -> redirect). Search box placeholder "Search 1,800+ apps". Footer "Connected apps first. Search to find any other app".
 
 **`/` menu rows** (filtered with `startsWith(query)` on the name after the slash):
 | Command | Section | Effect |
@@ -319,20 +326,29 @@ Quick insertion of tools, apps, MCP servers, modes, media commands and user skil
 | `/ask` | Modes | `setMode("ask")` - "Ask before changing anything" |
 | `/plan` | Modes | `setMode("plan")` - "Only plan, web reading only" |
 | `/full` | Modes | `setMode("full")` - "Act without asking" |
-| `/search` | Commands | chip -> text prefix "Search the web for " |
-| `/image` | Commands | chip -> "Make an image of " |
-| `/video` | Commands | chip -> "Make a short video of " ("paid") |
-| `/music` | Commands | chip -> "Make music: " |
-| `/speech` | Commands | chip -> "Read this aloud: " |
+| `/search` | Commands | written into the text; agent searches the web |
+| `/image` | Commands | agent makes an image (`media`) |
+| `/video` | Commands | agent makes a short video ("paid") |
+| `/music` | Commands | agent makes a song or clip |
+| `/speech` | Commands | agent reads text aloud as audio |
+| `/translate` | Commands | translate the text (to the language named, else English) |
+| `/explain` | Commands | explain the text simply |
+| `/rewrite` | Commands | polish the text, return only the new text |
+| `/summarize` | Actions (solo) | alone: summarize the whole chat; with text: summarize that text or the chat as it asks |
+| `/compact` | Actions (solo) | sends no message: `agent.compact()` (eve `POST /eve/v1/session/:id/compact`) summarizes the history and frees context; toast "Compacting this chat to free its context." |
 | `/<skill-name>` | Skills | `GET /api/me/skills` -> `{skills:[{name,description}]}`; selecting writes `/<name> ` into the draft text (not a chip); the agent loads the skill it names (comment cites `agent/instructions/skills.ts`) |
-Only one command chip at a time (a new command replaces the previous `/` chip); app chips accumulate and de-duplicate by key. Modes act immediately (not chips). The web-side only turns commands into text prefixes; whether the agent has image/video/music/speech tools is agent-side (not verified here).
+Commands mix freely. A **solo** command (`/summarize`, `/compact`) takes the whole message: once any command is in the draft the solo ones are hidden, and once a solo one is in the draft the `/` menu shows nothing. App chips accumulate and de-duplicate by key. Modes act immediately (not text). Plan mode hides the media tools, so `/image`, `/video`, `/music`, `/speech` are refused there by design. `/compact` with no session (or a dead one) only shows "Nothing to compact yet."; eve queues it until a running turn ends.
 
-**Keys** (handled in `onKeyDown`, called first by the textarea): Backspace on empty draft removes last chip; when a menu is open: Esc closes (until the next typing), ArrowUp/Down cycle (wrap), Enter (no Shift) or Tab selects the active row. Mouse hover sets active; `onMouseDown` preventDefault keeps textarea focus. A single highlight element glides to the active row (measured with `offsetTop/offsetHeight`).
+**Sent messages:** `UserMessage` (messages.tsx) shows each `/word` token with the chip highlight (`withCommands`, a `<mark>` per token) and keeps line breaks (`whitespace-pre-wrap`).
+
+**Keys** (handled in `onKeyDown`, called first by the textarea): Backspace on empty draft removes last chip; when a menu is open: Esc closes (until the next typing), ArrowUp/Down cycle (wrap), Enter (no Shift) or Tab selects the row under the mouse if the mouse moved last, else the keyboard row. `onMouseDown` preventDefault keeps textarea focus.
+
+**Highlight (performance):** `MenuList` owns the keyboard row (`active` state); the bar's keys reach it through the `nav` ref, so arrow keys re-render only the menu, not `Chat`. Hover uses no React state: `onPointerMove` (not mouseenter: arrow keys scroll rows under a still pointer) stores the row in a ref, marks the list `data-input="mouse"`, and `glideTo(row)` writes `transform: translateY(offsetTop)` and `height` straight onto the one highlight `<span>`. A CSS transition (`transform`/`height` 220 ms, `opacity` 150 ms, `cubic-bezier(0.23,1,0.32,1)`) does the glide on the GPU. Pointer leave returns it to the keyboard row. Measured: ~0.3 ms script per hover (was ~111 ms when `active` lived in `Chat` and every hover re-rendered the chat and pickers). CSS anchor positioning was tried and dropped: Chrome 157 did not re-place the highlight when `anchor-name` moved rows via `aria-selected`.
 
 Caches (module level, per page load): `pages` Map (apps pages; `clearApps()`), `skillList` (`clearSkills()`), `mcpList` (`clearMcp()`); `getApps(query, refresh)` with `refresh=true` clears and adds `refresh=1`.
 
 ### 3 Flow
-Type `@` or click `+` -> menu above the bar -> arrow/Enter or click -> chip appears in bar -> type remainder -> send -> agent receives composed text (+ `mcp` names in clientContext).
+Type `@` or click `+` -> menu above the bar -> arrow/Enter or click -> chip appears in bar -> type remainder -> send -> agent receives composed text (+ `mcp` names in clientContext). Type `/` -> pick a command -> it is written into the text -> keep typing (more commands, Shift+Enter for new lines) -> send.
 
 ### 4 Components
 `MenuList`, chip list `<ul aria-label="Added to this message">` with remove buttons, `role=listbox/option` rows, `data-slot="prompt-menu-item"` (avoids the global dim-on-hover for bare buttons in globals.css).
@@ -347,7 +363,9 @@ Type `@` or click `+` -> menu above the bar -> arrow/Enter or click -> chip appe
 ### 10 Security: the server validates `mcp` names are the user's (agent-side `pickedMcp` + `instructions/mcp.ts` per comments); the menu only reads the user's own data via bearer-authenticated RPC.
 ### 11 Edge cases
 - Hints vs reality: placeholder says "@ for files and apps, / for commands". `@` "files" actually means the attach row; there is no workspace-file mention.
-- No `/clear`, `/new`, `/help`, `/retry` etc. - only the commands above.
+- No `/clear`, `/new`, `/help`, `/retry` (Ctrl K already starts a new chat; `/clear` would drop context with no summary).
+- Any `/word` between spaces is highlighted in a sent message, even one that is not a command.
+- Chips picked before `/compact` stay for the next message.
 - Fetch failures fall back to empty lists (`.catch(() => [])`); search failure just stops the spinner.
 - `done()` strips the typed `@word`/`/word` token from the draft when a row is chosen.
 - In the `@` search box typed spaces are replaced with `-` in the draft.
@@ -360,7 +378,7 @@ Type `@` or click `+` -> menu above the bar -> arrow/Enter or click -> chip appe
 ### 1 Purpose
 Choose which model answers, reasoning level, permission mode, and the image-reading model for text-only models.
 ### 2 How
-- `ModelPicker` (pickers.tsx:99): `Popover` listing `models` (from `@repo/shared/models`, built-in, "via" = gateway, e.g. OpenRouter) plus `useOwnModels()` (BYOK ids prefixed `byok:`; tab `byok:<via>`, with a key icon). Tabs per gateway, search box (Enter picks first match), models grouped by lab (`provider`), each row: provider logo (`https://models.dev/logos/<slug>.svg`, `logoSlug` map for odd names, hidden on error), name, flagship sparkle, context window (`1M`/`128K`). Footer: description, "Text only" when `vision === false`, and a `ToggleGroup` of reasoning levels (`none Off, minimal, low, medium, high, xhigh "Extra high"`; default marked with a dot). Choosing a model resets effort to its default (`onModel` in chat.tsx sets `effort` undefined) and closes unless the model has efforts (stays open for level pick); picking a level closes. Trigger shows logo, name (truncated), effort name (hidden on small screens).
+- `ModelPicker` (pickers.tsx:99): `Popover` listing `models` (from `@repo/shared/models`, built-in, "via" = gateway, e.g. OpenRouter) plus `useOwnModels()` (BYOK ids prefixed `byok:`; tab `byok:<via>`, with a key icon). Tabs per gateway, search box (Enter picks first match), models grouped by lab (`provider`), each row: provider logo (`https://models.dev/logos/<slug>.svg`, `logoSlug` map for odd names, hidden on error), name, flagship sparkle, context window (`1M`/`128K`). Footer: description, "Text only" when `vision === false`, and a `ToggleGroup` of reasoning levels (`none Off, minimal, low, medium, high, xhigh "Extra high"`; default marked with a dot). Choosing a model resets effort to its default (`onModel` in chat.tsx sets `effort` undefined) and closes unless the model has efforts (stays open for level pick); picking a level closes. Trigger shows logo, name (truncated), effort name (hidden on small screens). `ModelPicker` and `ImagePicker` filter their lists only while open (`shown = !open ? [] : …`): `Chat` re-renders on every stream event, and filtering the closed image list cost about 6 ms each time.
 - `ModePicker`: dropdown radio: Ask / Plan / Full (icons MessageCircleQuestion / ListChecks / Zap); persisted `k4.mode`; default `ask` (`defaultMode`). Semantics from the `/` menu descriptions: ask = ask before changing anything, plan = only plan with web reading only, full = act without asking. Enforcement is agent-side.
 - `VisionPicker`: shown only when `current.vision === false`; dropdown of `visionModels` (first default is `nvidia/nemotron-3.5-super-vl:free`; others include `google/gemma-4-31b-it:free`, `openai/gpt-6-luna`); persisted `k4.vision`.
 - `defaultModelId = models[0].id`; `ChatStats` uses `current.contextWindow`.
@@ -414,18 +432,20 @@ Speak into the prompt bar; hear replies.
 ## 9. Chat history (sidebar), delete, and saved-chat loading
 
 ### 1 Purpose
-List, open and delete previous chats; open them instantly from cache.
+Create named chats with their own instructions, list, open, change and delete them; open them instantly from cache.
 ### 2 How
-- `ChatHistory` (chat-history.tsx): on mount shows `getCachedList()` (IndexedDB key `__list`) immediately, then `GET /api/chats` -> `{chats:[{id,title,updatedAt}]}` (newest first; excludes routine-run chats) replaces it; `CHATS_CHANGED` window event (fired after create in chat.tsx via `notifyChatsChanged`) triggers reload. List persisted back with `putCachedList` after each change (only `id,title`). Loading state: 5 `SidebarMenuSkeleton`. Active chat highlighted by `pathname === /dashboard/chat/<id>`. Collapsed sidebar shows one message icon per chat with title tooltip.
-- Delete: hover-revealed trash button (`SidebarMenuAction showOnHover`, aria "Delete <title>"), no confirmation dialog; sets a `deleting` set (title shimmer + spinner), `DELETE /api/chats/:id`; on OK `dropCachedChat`, `forgetChatCheck`, removes from list, and if currently open `router.push("/dashboard/chat")`. On failure nothing changes (no toast).
+- `ChatHistory` (chat-history.tsx): on mount shows `getCachedList()` (IndexedDB key `__list`) immediately, then `GET /api/chats` -> `{chats:[{id,title,updatedAt}]}` (newest first; excludes routine-run chats) replaces it; the `CHATS_CHANGED` window event carries the new chat (`{id, title}`) when one was just created, which is prepended without a request; with no detail it reloads the list. List persisted back with `putCachedList` after each change (only `id,title`). Loading state: 5 `SidebarMenuSkeleton`. Active chat highlighted by `pathname === /dashboard/chat/<id>`. Collapsed sidebar shows one message icon per chat with title tooltip.
+- **New chat** (`features/agents/new-agent.tsx`): the sidebar button and Ctrl/Cmd K (window keydown listener) open a popup: Name (required, max 200) and Instructions (optional, max 4000), Cancel / Create. Create: `POST /api/chats {title, instructions?}` -> `notifyChatsChanged({id, title})` (the list prepends it, no reload) -> `router.push("/dashboard/chat/<id>")`. A chat started by just typing still gets its title from the first message (80 chars). The form remounts on each open (`key={opens}`, counted by both openers), so a second New chat starts empty even though the dialog stays mounted. The edit popup's title truncates (`min-w-0` on the header and title, `pr-8` for the close button) and shows the full title on hover.
+- **Edit action** (`features/agents/edit-agent.tsx`): the hover-revealed pen button (`SidebarMenuAction showOnHover`, aria "Edit <title>") opens a popup with **Change** and **Delete** (icon + text). Change loads the row with `GET /api/chats/:id?after=2147483647` (int4 max of `agent_event.line`: the chat row, no events; a bigger number makes Postgres fail), shows the same form, Save sends `PATCH /api/chats/:id {title, instructions}` and renames the row in the list. New instructions apply from the next message.
+- Delete (from the edit popup), no extra confirmation; sets a `deleting` set (title shimmer + spinner), `DELETE /api/chats/:id`; on OK `dropCachedChat`, `forgetChatCheck`, removes from list, and if currently open `router.push("/dashboard/chat")`. On failure nothing changes (no toast).
 - Backend `DELETE /api/chats/:id` (chats.ts): selects the row (user-scoped, 404 otherwise); ends eve session (`POST {eveUrl}/eve/v1/session/<id>/end {reason:"Deleted by user"}` with the caller's own Authorization; 10 s timeout; 404/409/410 tolerated; failures logged and ignored); deletes R2 prefix `chatPrefix(userId, chatId)` (`deletePrefix`, failures logged); collects `sessionTree(db, userId, eveSessionId)` (chat's agent + helper sessions); transaction deletes `agent_event` rows for those sessions (user-scoped) and the `chat` row; then fire-and-forget `removeChatUsers` (Linux users of the agent computer if on).
 - `GET /api/chats/:id?after=<line>` returns `{chat, events}`; events are the saved `agent_event` rows with `line > after` (user-scoped `userId` filter so another user's session id set via PATCH can't leak), rebuilt into eve `SessionStreamEvent` shape with `meta.position`, `at`, and `endOfLine:false` for all but the last event of a line; if any row lacks `scope` (legacy) the events array is empty. Bad uuid / not found -> 404 `{error:"Not found"}`.
 - **Search box** in the sidebar header is a static input (comment `ponytail: static for now; filter the cached chat list when search ships`): typing does nothing. The collapsed "Search" icon just expands the sidebar and focuses it.
 - **Groups** (`NavGroups`) is hard-coded sample data ("Launch day", "Video making", "Marketing", "Docs"); the "New group" plus does nothing; items are plain buttons; `Kbd` hints "Ctrl 1..4" are not wired (comment: static placeholder until groups table + `chat.groupId` ship).
 ### 3 Flow
 Click a chat -> `/dashboard/chat/<id>` -> `SavedChat` (section 10). Delete -> spinner -> row disappears.
-### 4 Components: `AppSidebar`, `ChatHistory`, `SidebarMenu*`, `SidebarMenuSkeleton`, `Glide` highlights (`MENU_ITEMS` selector), `Kbd`.
-### 5 Backend: `GET /api/chats`, `GET /api/chats/:id`, `DELETE /api/chats/:id`, plus eve `session/:id/end`.
+### 4 Components: `AppSidebar`, `ChatHistory`, `NewAgentButton`, `EditAgentAction`, `AgentForm` (`Dialog`, `Field`, `Input`, `Textarea`), `SidebarMenu*`, `SidebarMenuSkeleton`, `Glide` highlights (`MENU_ITEMS` selector), `Kbd`.
+### 5 Backend: `POST /api/chats {title, instructions?}`, `GET /api/chats`, `GET /api/chats/:id`, `PATCH /api/chats/:id` (any of `eveSessionId`, `title`, `instructions`; at least one), `DELETE /api/chats/:id`, plus eve `session/:id/end`.
 ### 6 DB: `chat`, `agent_event` (+ `user_routine_run` join filter on list).
 ### 7 External: eve agent (end session), R2 (delete objects).
 ### 8 Connections: routines (excluded from Recent; routine runs open through `SavedChat` too), files, agent computer users, chat cache.

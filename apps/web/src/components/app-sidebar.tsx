@@ -1,6 +1,6 @@
 "use client";
 
-import { BotIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { BotIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import { ChatHistory } from "@/components/chat-history";
@@ -21,6 +21,7 @@ import {
 	SidebarSeparator,
 	useSidebar,
 } from "@/components/ui/sidebar";
+import { NewAgentButton } from "@/features/agents/new-agent";
 import { RoutinesGroup } from "@/features/routines/routines-group";
 
 // One highlight glides between the sidebar's items on hover.
@@ -51,17 +52,7 @@ export function AppSidebar({
 							<span className="truncate font-mono font-semibold">K4</span>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
-					<SidebarMenuItem>
-						<SidebarMenuButton
-							variant="outline"
-							tooltip="New chat"
-							render={<Link href="/dashboard/chat" />}
-						>
-							<PlusIcon />
-							<span className="font-medium">New chat</span>
-							<Kbd className="ml-auto font-mono">Ctrl K</Kbd>
-						</SidebarMenuButton>
-					</SidebarMenuItem>
+					<NewAgentButton />
 					{/* Collapsed: the search box becomes an icon that opens the sidebar on it. */}
 					<SidebarMenuItem className="hidden group-data-[collapsible=icon]:block">
 						<SidebarMenuButton

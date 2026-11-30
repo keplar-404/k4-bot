@@ -23,7 +23,10 @@ export const api = hc<AppType>(API_URL, {
 	},
 });
 
-/** Tells the sidebar's chat list to reload after a create or delete. */
+/**
+ * Tells the sidebar's chat list a chat was made. With the new chat it is added
+ * as is (no reload); without, the list reloads.
+ */
 export const CHATS_CHANGED = "chats-changed";
-export const notifyChatsChanged = () =>
-	window.dispatchEvent(new Event(CHATS_CHANGED));
+export const notifyChatsChanged = (created?: { id: string; title: string }) =>
+	window.dispatchEvent(new CustomEvent(CHATS_CHANGED, { detail: created }));

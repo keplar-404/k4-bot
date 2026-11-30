@@ -18,6 +18,7 @@ This section consolidates K4 feature documentation by product area. Detailed doc
 | Platform/Auth/DB/Deployment | [platform-auth-database-deployment.md](./platform-auth-database-deployment.md) | web, backend, shared | Implemented / Partial (deployment unknown) |
 | Agent Core & Chat Runtime | [agent-core-chat-runtime.md](./agent-core-chat-runtime.md) | ai-agent, backend, web, shared | Implemented / Partial |
 | Web Chat UI & Shell | [web-chat-ui-shell.md](./web-chat-ui-shell.md) | web | Implemented / Partial |
+| Ask another chat's agent (`@chat`) | [chat-agent-mentions.md](./chat-agent-mentions.md) | web, ai-agent | Implemented |
 | Model Providers & BYOK | [model-providers-byok.md](./model-providers-byok.md) | web, backend, ai-agent, shared | Implemented |
 | Connectors: Composio & MCP | [connectors-composio-mcp.md](./connectors-composio-mcp.md) | web, backend, ai-agent, shared | Implemented / Partial |
 | Routines & Scheduling | [routines-scheduling.md](./routines-scheduling.md) | web, backend, ai-agent, shared | Implemented / Partial |

@@ -19,6 +19,8 @@ export const chat = pgTable(
 		id: text("id").primaryKey(),
 		userId: text("user_id").notNull(),
 		title: text("title").notNull(),
+		// The user's own instructions for this chat's agent (agent/instructions/chat.ts).
+		instructions: text("instructions"),
 		eveSessionId: text("eve_session_id").unique(),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 		updatedAt: timestamp("updated_at")

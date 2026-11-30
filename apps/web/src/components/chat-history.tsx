@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircleIcon, MessageSquareIcon, Trash2Icon } from "lucide-react";
+import { LoaderCircleIcon, MessageSquareIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -13,6 +13,7 @@ import {
 	SidebarMenuItem,
 	SidebarMenuSkeleton,
 } from "@/components/ui/sidebar";
+import { EditAgentAction } from "@/features/agents/edit-agent";
 import { api, CHATS_CHANGED } from "@/lib/api";
 import {
 	dropCachedChat,
@@ -50,8 +51,14 @@ export function ChatHistory() {
 			setLoading(false);
 		};
 		void load();
-		window.addEventListener(CHATS_CHANGED, load);
-		return () => window.removeEventListener(CHATS_CHANGED, load);
+		// A chat made here comes with the event: add it, no reload.
+		const changed = (e: Event) => {
+			const created = (e as CustomEvent<Chat | undefined>).detail;
+			if (!created) return void load();
+			setChats((c) => [created, ...c.filter((x) => x.id !== created.id)]);
+		};
+		window.addEventListener(CHATS_CHANGED, changed);
+		return () => window.removeEventListener(CHATS_CHANGED, changed);
 	}, []);
 
 	// Save every change (load, create, delete) for the next page load.
@@ -108,14 +115,15 @@ export function ChatHistory() {
 								<LoaderCircleIcon className="animate-spin" />
 							</SidebarMenuAction>
 						) : (
-							<SidebarMenuAction
-								showOnHover
-								aria-label={`Delete ${chat.title}`}
-								className="hover:text-destructive"
-								onClick={() => void remove(chat)}
-							>
-								<Trash2Icon />
-							</SidebarMenuAction>
+							<EditAgentAction
+								chat={chat}
+								onRenamed={(title) =>
+									setChats((c) =>
+										c.map((x) => (x.id === chat.id ? { ...x, title } : x)),
+									)
+								}
+								onDelete={() => void remove(chat)}
+							/>
 						)}
 					</SidebarMenuItem>
 				))}

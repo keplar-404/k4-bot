@@ -15,6 +15,9 @@ const chatId = zValidator("param", z.object({ id: z.uuid() }), (result, c) => {
 	if (!result.success) return c.json({ error: "Not found" }, 404);
 });
 
+// The chat agent's own instructions; empty clears them.
+const instructions = z.string().trim().max(4000).optional();
+
 // The eve agent is reached through the web app's /eve/v1 proxy (eve/next).
 const eveUrl = process.env.EVE_URL ?? webUrl;
 
@@ -37,14 +40,17 @@ export const chats = new Hono<Env>()
 	})
 	.post(
 		"/",
-		zValidator("json", z.object({ title: z.string().trim().min(1).max(200) })),
+		zValidator(
+			"json",
+			z.object({ title: z.string().trim().min(1).max(200), instructions }),
+		),
 		async (c) => {
 			const [row] = await db
 				.insert(chat)
 				.values({
 					id: crypto.randomUUID(),
 					userId: c.get("user").id,
-					title: c.req.valid("json").title,
+					...c.req.valid("json"),
 				})
 				.returning({ id: chat.id });
 			return c.json({ id: row.id }, 201);
@@ -114,14 +120,24 @@ export const chats = new Hono<Env>()
 			return c.json({ chat: row, events }, 200);
 		},
 	)
+	// The session id (chat.tsx), or the name and instructions (sidebar > edit).
 	.patch(
 		"/:id",
 		chatId,
-		zValidator("json", z.object({ eveSessionId: z.string().min(1).max(200) })),
+		zValidator(
+			"json",
+			z
+				.object({
+					eveSessionId: z.string().min(1).max(200).optional(),
+					title: z.string().trim().min(1).max(200).optional(),
+					instructions,
+				})
+				.refine((b) => Object.values(b).some((v) => v !== undefined)),
+		),
 		async (c) => {
 			const [row] = await db
 				.update(chat)
-				.set({ eveSessionId: c.req.valid("json").eveSessionId })
+				.set(c.req.valid("json"))
 				.where(
 					and(
 						eq(chat.id, c.req.valid("param").id),

@@ -43,7 +43,7 @@ import {
 	ModePicker,
 	VisionPicker,
 } from "@/components/chat/pickers";
-import { usePromptMenu } from "@/components/chat/prompt-menu";
+import { commandsIn, usePromptMenu } from "@/components/chat/prompt-menu";
 import { startOrder } from "@/components/chat/split-turn";
 import { useSubagents } from "@/components/chat/subagents";
 import { useDictation } from "@/components/chat/voice";
@@ -409,11 +409,27 @@ export function Chat({
 		});
 	}, [agent.status, agent.session, agent.events]);
 
-	async function send(text: string, dead_ = dead, picked?: string[]) {
+	async function send(
+		text: string,
+		dead_ = dead,
+		picked?: string[],
+		pickedChats?: string[],
+	) {
 		if (!text.trim() || resuming) return;
+		// /compact sends no message: eve summarizes the history (after a running turn).
+		if (commandsIn(text).some((c) => c.name === "/compact")) {
+			setInput("");
+			if (!agent.session || dead_)
+				return void toast.info("Nothing to compact yet.");
+			return void agent.compact().then(
+				() => toast.success("Compacting this chat to free its context."),
+				() => toast.error("Could not compact this chat."),
+			);
+		}
 		// Chips (apps, commands) go back to the text they stand for.
 		const t = menu.compose(text.trim());
 		const mcp = picked ?? menu.pickedMcp();
+		const chats = pickedChats ?? menu.pickedChats();
 		menu.clearChips();
 		setInput("");
 		// The old session is gone: keep its turns on screen, start a new session, and
@@ -431,7 +447,7 @@ export function Chat({
 			const { id } = await res.json();
 			chatIdRef.current = id;
 			setUrl(`/dashboard/chat/${encodeURIComponent(id)}`);
-			notifyChatsChanged();
+			notifyChatsChanged({ id, title: t.slice(0, 80).trim() });
 		}
 		// Sent while running, the message steers the current turn.
 		try {
@@ -470,13 +486,16 @@ export function Chat({
 					// The user's time zone: the agent adds their local time to the message.
 					tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
 					...(mcp.length ? { mcp } : {}),
+					...(chats.length ? { chats } : {}),
 					...(reseed ? { reseed } : {}),
+					// The agent reads this chat's own name and instructions (if any).
+					chat: chatIdRef.current,
 				},
 			});
 			if (file) setUpload(undefined);
 		} catch (error) {
 			// Found out only now that the session is gone: send again on a new one.
-			if (!reseed && isDeadSession(error)) return send(t, true, mcp);
+			if (!reseed && isDeadSession(error)) return send(t, true, mcp, chats);
 			setInput(t);
 		}
 	}

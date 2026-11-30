@@ -14,7 +14,7 @@ K4 uses Neon Postgres with Drizzle ORM. The app schema lives in `packages/shared
 
 | Table | Purpose | Key fields | Notes |
 |---|---|---|---|
-| `chat` | Chat metadata and eve session linkage | `id`, `user_id`, `title`, `eve_session_id` | Indexed by `user_id`. |
+| `chat` | Chat metadata, its agent's instructions, eve session linkage | `id`, `user_id`, `title`, `instructions`, `eve_session_id` | Indexed by `user_id`. `instructions` (nullable, max 4000 via API) added in migration `0017_chat_instructions`. |
 | `agent_event` | Persisted eve stream events | `session_id`, `line`, `index`, `user_id`, `type`, `scope`, `data` | PK `(session_id,line,index)`. |
 | `agent_memory` | Per-user memory text | `user_id`, `content`, `updated_at` | One row per user. |
 | `user_computer` | Per-user E2B computer metadata | `user_id`, `sandbox_id`, `stream_password`, `stream_key` | `stream_key` nullable for legacy rows. |
@@ -40,7 +40,7 @@ Behavior is covered in [../features/routines-scheduling.md](../features/routines
 
 - Location: `apps/backend/drizzle/`.
 - Drizzle config: `apps/backend/drizzle.config.ts` (schema: `packages/shared/src/schema.ts` and `routines.ts`; needs `DATABASE_URL_UNPOOLED`; `tablesFilter` lists 11 tables and does not include `user_computer`).
-- Journal: `apps/backend/drizzle/meta/_journal.json` (17 entries, tags 0000-0016, matching the 17 `.sql` files in `drizzle/`).
+- Journal: `apps/backend/drizzle/meta/_journal.json` (18 entries, tags 0000-0017, matching the 18 `.sql` files in `drizzle/`).
 
 | Migration | High-level change (from filename/history) | Status |
 |---|---|---|
@@ -52,6 +52,7 @@ Behavior is covered in [../features/routines-scheduling.md](../features/routines
 | 0012-0013 | MCP Composio/custom toolkit slug changes | Present |
 | 0014-0015 | Provider key/config | Present |
 | 0016 | Routines | Present |
+| 0017 | `chat.instructions` (per-chat agent instructions) | Present |
 
 > Migration intent should be confirmed from SQL before operational use.
 

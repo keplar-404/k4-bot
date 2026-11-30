@@ -121,11 +121,14 @@ export function ModelPicker({
 	const viaName = via.replace(/^byok:/, "");
 	const e = m.efforts.find((x) => x === effort) ?? m.defaultEffort;
 	const q = query.trim().toLowerCase();
-	const shown = all.filter(
-		(x) =>
-			tabOf(x) === via &&
-			`${x.name} ${x.provider} ${x.description}`.toLowerCase().includes(q),
-	);
+	// Closed, the list isn't drawn: skip the filter (Chat re-renders per stream event).
+	const shown = !open
+		? []
+		: all.filter(
+				(x) =>
+					tabOf(x) === via &&
+					`${x.name} ${x.provider} ${x.description}`.toLowerCase().includes(q),
+			);
 	const labs = [...new Set(shown.map((x) => x.provider))];
 	const close = () => {
 		setOpen(false);
@@ -410,9 +413,9 @@ export function ImagePicker({ value, onChange }: PickerProps) {
 	}, []);
 	const current = all.find((x) => x.id === value);
 	const q = query.trim().toLowerCase();
-	const shown = all.filter((x) =>
-		`${x.name} ${x.lab} ${x.id}`.toLowerCase().includes(q),
-	);
+	const shown = !open
+		? []
+		: all.filter((x) => `${x.name} ${x.lab} ${x.id}`.toLowerCase().includes(q));
 	const labs = [...new Set(shown.map((x) => x.lab))];
 	const close = () => {
 		setOpen(false);

@@ -7,17 +7,18 @@ import {
 } from "@repo/shared/models";
 import { resolveModel } from "@repo/shared/providers";
 import { overLimit } from "@repo/shared/rate-limit";
-import { agentEvent, chat } from "@repo/shared/schema";
+import { agentEvent } from "@repo/shared/schema";
 import { localTime, validTimezone } from "@repo/shared/time";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { type AuthFn, ForbiddenError, localDev } from "eve/channels/auth";
 import { defaultEveAuth, eveChannel } from "eve/channels/eve";
-import { type SessionStreamEvent, transcriptOf } from "eve/client";
 import { sessions } from "eve/server";
+import { chatHistory } from "../lib/chat-history";
 import { db } from "../lib/db";
 import { assertSessionOwner } from "../lib/owner";
 
 const MODES = ["ask", "plan", "full"] as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // A session's owner never changes, so one answer per session is enough. Capped:
 // when full, the oldest entry goes (insertion order), as in rate-limit.ts.
@@ -69,49 +70,6 @@ async function ownerFromStream(sessionId: string): Promise<string | null> {
 		controller.abort();
 	}
 }
-
-// The text of a chat's current session, from our agent_event copy: only the
-// caller's own chat, and only the event types that hold text (not tool output).
-// ponytail: last 50 messages; summarize older ones if long chats lose context.
-async function chatHistory(chatId: string, userId: string) {
-	if (chatId.length > 100) return undefined;
-	const rows = await db()
-		.select({
-			type: agentEvent.type,
-			scope: agentEvent.scope,
-			data: agentEvent.data,
-			line: agentEvent.line,
-			index: agentEvent.index,
-		})
-		.from(agentEvent)
-		.innerJoin(chat, eq(chat.eveSessionId, agentEvent.sessionId))
-		.where(
-			and(
-				eq(chat.id, chatId),
-				eq(chat.userId, userId),
-				inArray(agentEvent.type, TEXT_EVENTS),
-			),
-		)
-		.orderBy(agentEvent.line, agentEvent.index);
-	const events = rows.map((r) => ({
-		type: r.type,
-		scope: r.scope ?? {},
-		data: r.data,
-		meta: { position: { line: r.line, index: r.index }, at: "" },
-	})) as unknown as SessionStreamEvent[];
-	return transcriptOf(events, { maxMessages: 50 }).messages.map((m) => ({
-		role: m.role,
-		text: m.text,
-	}));
-}
-const TEXT_EVENTS = [
-	"delivery.consumed",
-	"content.completed",
-	"turn.started",
-	"turn.settled",
-	"context.settled",
-	"session.ended",
-];
 
 // Browser requests carry the signed-in user's Neon Auth token (Authorization: Bearer).
 // It is checked locally against Neon's public keys, then the session must be theirs.
@@ -171,6 +129,8 @@ export default eveChannel({
 			image,
 			mcp,
 			tz,
+			chat: chatId,
+			chats,
 			...rest
 		} = sent as Record<string, unknown>;
 		const zone = typeof tz === "string" && validTimezone(tz) ? tz : undefined;
@@ -199,6 +159,21 @@ export default eveChannel({
 					...(effort ? { reasoning: effort } : {}),
 					// The time and calculate tools default to it.
 					...(zone ? { tz: zone } : {}),
+					// The chat, for its own instructions (instructions/chat.ts checks it's theirs).
+					...(typeof chatId === "string" && UUID.test(chatId)
+						? { chat: chatId }
+						: {}),
+					// Other chats' agents picked with @ (instructions/ask-chat.ts checks they're theirs).
+					...(Array.isArray(chats)
+						? {
+								chats: [...new Set(chats)]
+									.filter(
+										(c): c is string =>
+											typeof c === "string" && UUID.test(c) && c !== chatId,
+									)
+									.slice(0, 3),
+							}
+						: {}),
 				},
 			},
 			// Mode stays out of the model's context: it is enforced by tools and approval.

@@ -54,6 +54,23 @@ const textOf = (m: EveMessage) =>
 // Until the server echoes the message, eve shows it as text with "[file: name]" after.
 const ATTACHED = /\n\n\(Attached .+, file id `([^`]+)`\.\)[\s\S]*$/;
 
+// "/search … /image …": each / command or skill name gets the chip's highlight. The
+// split's capture group puts the names at odd indexes.
+const withCommands = (text: string) =>
+	text.split(/((?<=^|\s)\/[\w-]+(?=\s|$))/).map((s, i) =>
+		i % 2 ? (
+			<mark
+				// biome-ignore lint/suspicious/noArrayIndexKey: fixed order, text only
+				key={i}
+				className="rounded-md border border-primary/25 bg-primary/10 px-1 font-medium text-foreground"
+			>
+				{s}
+			</mark>
+		) : (
+			s
+		),
+	);
+
 export function UserMessage({ message }: { message: EveMessage }) {
 	const text = textOf(message);
 	const key = ATTACHED.exec(text)?.[1];
@@ -74,7 +91,9 @@ export function UserMessage({ message }: { message: EveMessage }) {
 					</div>
 				)}
 				<Bubble align="end" variant="muted">
-					<BubbleContent>{text.replace(ATTACHED, "")}</BubbleContent>
+					<BubbleContent className="whitespace-pre-wrap">
+						{withCommands(text.replace(ATTACHED, ""))}
+					</BubbleContent>
 				</Bubble>
 			</MessageContent>
 		</Message>
