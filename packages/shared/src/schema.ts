@@ -1,8 +1,10 @@
 // App tables, shared by apps/backend (migrations, API) and apps/ai-agent. Every row is
 // owned by one user (userId), and every query filters by it. userId is the Neon Auth user
 // id (neon_auth.user.id); no foreign key, because that schema belongs to Neon.
+import { sql } from "drizzle-orm";
 import {
 	bigint,
+	boolean,
 	index,
 	integer,
 	jsonb,
@@ -10,6 +12,7 @@ import {
 	primaryKey,
 	text,
 	timestamp,
+	uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // One chat = one eve session.
@@ -22,13 +25,19 @@ export const chat = pgTable(
 		// The user's own instructions for this chat's agent (agent/instructions/chat.ts).
 		instructions: text("instructions"),
 		eveSessionId: text("eve_session_id").unique(),
+		// The user's one Admin chat (made by GET /api/chats): it also manages the other
+		// chat agents (agent/tools/create_agent.ts, delete_agent.ts) and can't be deleted.
+		admin: boolean("admin").default(false).notNull(),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 		updatedAt: timestamp("updated_at")
 			.defaultNow()
 			.$onUpdate(() => new Date())
 			.notNull(),
 	},
-	(t) => [index("chat_userId_idx").on(t.userId)],
+	(t) => [
+		index("chat_userId_idx").on(t.userId),
+		uniqueIndex("chat_one_admin_idx").on(t.userId).where(sql`${t.admin}`),
+	],
 );
 
 // Copy of every eve stream event (eve docs: Hooks > Persist events to your own

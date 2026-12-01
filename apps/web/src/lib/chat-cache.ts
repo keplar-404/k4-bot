@@ -61,7 +61,7 @@ export const clearChatCache = () => run("readwrite", (s) => s.clear());
 
 // The sidebar's chat list, kept beside the chats so it shows before the API answers.
 const LIST = "__list";
-export type CachedListItem = { id: string; title: string };
+export type CachedListItem = { id: string; title: string; admin?: boolean };
 export const getCachedList = () =>
 	run<CachedListItem[]>("readonly", (s) => s.get(LIST));
 export const putCachedList = (list: CachedListItem[]) =>

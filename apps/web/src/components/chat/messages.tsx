@@ -19,6 +19,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import { FileCard } from "@/components/chat/file-card";
+import { isCommand } from "@/components/chat/prompt-menu";
 import { speak, stopSpeaking } from "@/components/chat/voice";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -54,15 +55,20 @@ const textOf = (m: EveMessage) =>
 // Until the server echoes the message, eve shows it as text with "[file: name]" after.
 const ATTACHED = /\n\n\(Attached .+, file id `([^`]+)`\.\)[\s\S]*$/;
 
-// "/search … /image …": each / command or skill name gets the chip's highlight. The
-// split's capture group puts the names at odd indexes.
-const withCommands = (text: string) =>
+// "/search … /image …": each real / command or skill name gets the chip's highlight
+// (prompt-menu.tsx isCommand); any other /word stays plain text. The
+// split's capture group puts the names at odd indexes. The prompt bar draws the same
+// marks behind its text (chat.tsx), with `mark` keeping every letter where it was.
+export const withCommands = (
+	text: string,
+	mark = "mx-0.5 rounded-md border border-primary/25 bg-primary/10 px-1 font-medium text-foreground",
+) =>
 	text.split(/((?<=^|\s)\/[\w-]+(?=\s|$))/).map((s, i) =>
-		i % 2 ? (
+		i % 2 && isCommand(s) ? (
 			<mark
 				// biome-ignore lint/suspicious/noArrayIndexKey: fixed order, text only
 				key={i}
-				className="rounded-md border border-primary/25 bg-primary/10 px-1 font-medium text-foreground"
+				className={mark}
 			>
 				{s}
 			</mark>

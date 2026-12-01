@@ -9,7 +9,7 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { appUserId } from "../lib/db";
 import { saveBytes, viewLink } from "../lib/files";
-import { openrouter, overQuota } from "../lib/media";
+import { canEditImages, openrouter, overQuota } from "../lib/media";
 import { notInPlan } from "../lib/mode";
 
 const provider = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
@@ -104,19 +104,26 @@ const tool = defineTool({
 
 		if (kind === "image" || kind === "edit") {
 			if (!prompt) return { error: `${kind} needs prompt` };
+			// The user's pick in the prompt bar wins over the model's own choice.
+			const picked = ctx.session.auth.current?.attributes.image;
+			const imageModel = isImageModelId(picked)
+				? picked
+				: pickMediaModel("image", model).id;
+			// Before the file is read or the quota counted: a text-only model would ignore
+			// the image or fail, and the user should pick another one instead.
+			if (kind === "edit" && !(await canEditImages(imageModel)))
+				return {
+					error: `The image model ${imageModel} can't edit images (it takes text only). Ask the user to pick a model marked "Edits images" in the prompt bar's image picker.`,
+				};
 			const from =
 				kind === "edit"
 					? await source(ctx, { path, fileId }, 10 * 1024 * 1024)
 					: null;
 			if (from && "error" in from) return from;
 			if (await overQuota(userId, "image", 1)) return { error: DAILY };
-			// The user's pick in the prompt bar wins over the model's own choice.
-			const picked = ctx.session.auth.current?.attributes.image;
 			const { generateImage } = await import("ai");
 			const { image } = await generateImage({
-				model: provider.imageModel(
-					isImageModelId(picked) ? picked : pickMediaModel("image", model).id,
-				),
+				model: provider.imageModel(imageModel),
 				prompt: from ? { images: [from.bytes], text: prompt } : prompt,
 				abortSignal: ctx.abortSignal,
 			});

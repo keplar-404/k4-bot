@@ -34,6 +34,7 @@ import {
 	PendingAssistant,
 	RUNNING,
 	UserMessage,
+	withCommands,
 } from "@/components/chat/messages";
 import { OpenRequests } from "@/components/chat/open-requests";
 import {
@@ -81,7 +82,12 @@ import {
 } from "@/components/ui/message-scroller";
 import { api, notifyChatsChanged } from "@/lib/api";
 import { getToken } from "@/lib/auth-client";
-import { putCachedChat, recorded } from "@/lib/chat-cache";
+import {
+	dropCachedChat,
+	forgetChatCheck,
+	putCachedChat,
+	recorded,
+} from "@/lib/chat-cache";
 import {
 	setComputerBusy,
 	setComputerSession,
@@ -261,7 +267,9 @@ export function Chat({
 	);
 	const formRef = useRef<HTMLFormElement>(null);
 	const fileRef = useRef<HTMLInputElement>(null);
+	const madeAgents = useRef(new Set<string>());
 	const inputRef = useRef<HTMLTextAreaElement>(null);
+	const marksRef = useRef<HTMLDivElement>(null);
 	// Bumped on each model change: replays the bar's rainbow sweep.
 	const [sweep, setSweep] = useState(0);
 	const [upload, setUpload] = useState<{
@@ -371,6 +379,35 @@ export function Chat({
 				usedComputer = true;
 				computerSteps.push(p);
 			}
+			// Chat agents plug-in (tools/create_agent.ts): a new agent made in this view
+			// joins the sidebar. Only calls seen running here, so old chats don't re-add.
+			if (p.name === "create_agent" || p.name === "edit_agent") {
+				const out = p.output as { id?: string; name?: string } | undefined;
+				if (RUNNING.has(p.state)) madeAgents.current.add(p.callId);
+				else if (out?.id && out.name && madeAgents.current.delete(p.callId))
+					// After render: the sidebar's state can't change during this one.
+					queueMicrotask(() =>
+						notifyChatsChanged({
+							id: out.id as string,
+							title: out.name as string,
+						}),
+					);
+			}
+			// The Admin agent deleted chat agents: drop their copies here, reload the list.
+			if (p.name === "delete_agent") {
+				const out = p.output as { deleted?: { id: string }[] } | undefined;
+				if (RUNNING.has(p.state)) madeAgents.current.add(p.callId);
+				else if (out?.deleted?.length && madeAgents.current.delete(p.callId)) {
+					const gone = out.deleted.map((d) => d.id);
+					queueMicrotask(() => {
+						for (const id of gone) {
+							void dropCachedChat(id);
+							forgetChatCheck(id);
+						}
+						notifyChatsChanged();
+					});
+				}
+			}
 			if (!RUNNING.has(p.state)) continue;
 			if (p.name.startsWith("profile__")) savingMemory = true;
 			if (computer) usingComputer = true;
@@ -425,6 +462,29 @@ export function Chat({
 				() => toast.success("Compacting this chat to free its context."),
 				() => toast.error("Could not compact this chat."),
 			);
+		}
+		// /clear sends no message: the backend deletes this chat's conversation (its
+		// name and instructions stay), then this page starts over with a new session.
+		if (commandsIn(text).some((c) => c.name === "/clear")) {
+			const id = chatIdRef.current;
+			setInput("");
+			if (!id || empty) return void toast.info("Nothing to clear yet.");
+			if (
+				!window.confirm(
+					"Delete this chat's whole history? This can't be undone.",
+				)
+			)
+				return;
+			const res = await api.api.chats[":id"].clear
+				.$post({ param: { id } })
+				.catch(() => undefined);
+			if (!res?.ok) return void toast.error("Could not clear this chat.");
+			void dropCachedChat(id);
+			forgetChatCheck(id);
+			savedSessionRef.current = undefined;
+			setPast({ messages: [], order: new Map() });
+			agent.newSession();
+			return void toast.success("Chat cleared.");
 		}
 		// Chips (apps, commands) go back to the text they stand for.
 		const t = menu.compose(text.trim());
@@ -649,36 +709,56 @@ export function Chat({
 								)}
 							</InputGroupAddon>
 						)}
-						<InputGroupTextarea
-							ref={inputRef}
-							value={input}
-							onChange={(e) => {
-								setInput(e.target.value);
-								menu.onType();
-							}}
-							placeholder={
-								voice.state === "recording"
-									? "Listening…"
-									: running
-										? "Steer the assistant…"
-										: "Ask anything. @ for files and apps, / for commands"
-							}
-							aria-label="Message"
-							aria-expanded={menu.open}
-							disabled={resuming}
-							className="max-h-40 min-h-14 text-base md:text-sm"
-							onKeyDown={(e) => {
-								if (menu.onKeyDown(e)) return e.preventDefault();
-								if (
-									e.key === "Enter" &&
-									!e.shiftKey &&
-									!e.nativeEvent.isComposing
-								) {
-									e.preventDefault();
-									formRef.current?.requestSubmit();
+						{/* The sent message's command highlight, drawn behind the text (same
+						    padding, font and wrapping; letters transparent, so the caret, typing
+						    and selection stay the textarea's own). */}
+						<div className="relative w-full">
+							<div
+								ref={marksRef}
+								aria-hidden
+								className="pointer-events-none absolute inset-0 overflow-hidden px-2.5 py-2 text-base break-words whitespace-pre-wrap text-transparent md:text-sm"
+							>
+								{withCommands(
+									`${input}
+`,
+									"rounded-md bg-primary/20 py-0.5 text-transparent ring-1 ring-primary/50",
+								)}
+							</div>
+							<InputGroupTextarea
+								ref={inputRef}
+								value={input}
+								onChange={(e) => {
+									setInput(e.target.value);
+									menu.onType();
+								}}
+								placeholder={
+									voice.state === "recording"
+										? "Listening…"
+										: running
+											? "Steer the assistant…"
+											: "Ask anything. @ for files and apps, / for commands"
 								}
-							}}
-						/>
+								aria-label="Message"
+								aria-expanded={menu.open}
+								disabled={resuming}
+								className="relative max-h-40 min-h-14 text-base md:text-sm"
+								onScroll={(e) => {
+									if (marksRef.current)
+										marksRef.current.scrollTop = e.currentTarget.scrollTop;
+								}}
+								onKeyDown={(e) => {
+									if (menu.onKeyDown(e)) return e.preventDefault();
+									if (
+										e.key === "Enter" &&
+										!e.shiftKey &&
+										!e.nativeEvent.isComposing
+									) {
+										e.preventDefault();
+										formRef.current?.requestSubmit();
+									}
+								}}
+							/>
+						</div>
 						<InputGroupAddon align="block-end" className="pt-1">
 							<input
 								ref={fileRef}

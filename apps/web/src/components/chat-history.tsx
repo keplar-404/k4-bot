@@ -1,6 +1,10 @@
 "use client";
 
-import { LoaderCircleIcon, MessageSquareIcon } from "lucide-react";
+import {
+	LoaderCircleIcon,
+	MessageSquareIcon,
+	ShieldCheckIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -22,7 +26,7 @@ import {
 	putCachedList,
 } from "@/lib/chat-cache";
 
-type Chat = { id: string; title: string };
+type Chat = { id: string; title: string; admin?: boolean };
 
 // The signed-in user's chats (the backend filters by user), newest first.
 export function ChatHistory() {
@@ -64,7 +68,9 @@ export function ChatHistory() {
 	// Save every change (load, create, delete) for the next page load.
 	useEffect(() => {
 		if (!loading)
-			void putCachedList(chats.map(({ id, title }) => ({ id, title })));
+			void putCachedList(
+				chats.map(({ id, title, admin }) => ({ id, title, admin })),
+			);
 	}, [chats, loading]);
 
 	async function remove(chat: Chat) {
@@ -85,49 +91,68 @@ export function ChatHistory() {
 			router.push("/dashboard/chat");
 	}
 
+	const row = (chat: Chat) => (
+		<SidebarMenuItem key={chat.id}>
+			<SidebarMenuButton
+				isActive={pathname === `/dashboard/chat/${chat.id}`}
+				tooltip={chat.title}
+				render={<Link href={`/dashboard/chat/${chat.id}`} />}
+			>
+				{/* Collapsed sidebar: one icon per chat, its title in the tooltip. */}
+				{chat.admin ? (
+					<ShieldCheckIcon />
+				) : (
+					<MessageSquareIcon className="hidden group-data-[collapsible=icon]:block" />
+				)}
+				<span className={deleting.has(chat.id) ? "shimmer" : undefined}>
+					{chat.title}
+				</span>
+			</SidebarMenuButton>
+			{deleting.has(chat.id) ? (
+				<SidebarMenuAction aria-label="Deleting">
+					<LoaderCircleIcon className="animate-spin" />
+				</SidebarMenuAction>
+			) : (
+				<EditAgentAction
+					chat={chat}
+					onRenamed={(title) =>
+						setChats((c) =>
+							c.map((x) => (x.id === chat.id ? { ...x, title } : x)),
+						)
+					}
+					// The Admin chat can be renamed and changed, never deleted.
+					onDelete={chat.admin ? undefined : () => void remove(chat)}
+				/>
+			)}
+		</SidebarMenuItem>
+	);
+	const admin = chats.filter((c) => c.admin);
+
 	return (
-		<SidebarGroup>
-			<SidebarGroupLabel className="text-[11px] tracking-wider uppercase">
-				Recent
-			</SidebarGroupLabel>
-			<SidebarMenu>
-				{loading &&
-					[0, 1, 2, 3, 4].map((i) => (
-						<SidebarMenuItem key={i}>
-							<SidebarMenuSkeleton />
-						</SidebarMenuItem>
-					))}
-				{chats.map((chat) => (
-					<SidebarMenuItem key={chat.id}>
-						<SidebarMenuButton
-							isActive={pathname === `/dashboard/chat/${chat.id}`}
-							tooltip={chat.title}
-							render={<Link href={`/dashboard/chat/${chat.id}`} />}
-						>
-							{/* Collapsed sidebar: one icon per chat, its title in the tooltip. */}
-							<MessageSquareIcon className="hidden group-data-[collapsible=icon]:block" />
-							<span className={deleting.has(chat.id) ? "shimmer" : undefined}>
-								{chat.title}
-							</span>
-						</SidebarMenuButton>
-						{deleting.has(chat.id) ? (
-							<SidebarMenuAction aria-label="Deleting">
-								<LoaderCircleIcon className="animate-spin" />
-							</SidebarMenuAction>
-						) : (
-							<EditAgentAction
-								chat={chat}
-								onRenamed={(title) =>
-									setChats((c) =>
-										c.map((x) => (x.id === chat.id ? { ...x, title } : x)),
-									)
-								}
-								onDelete={() => void remove(chat)}
-							/>
-						)}
-					</SidebarMenuItem>
-				))}
-			</SidebarMenu>
-		</SidebarGroup>
+		<>
+			{/* Pinned above Recent: the chat that manages the other chat agents. */}
+			{admin.length > 0 && (
+				<SidebarGroup>
+					<SidebarGroupLabel className="text-[11px] tracking-wider uppercase">
+						Admin
+					</SidebarGroupLabel>
+					<SidebarMenu>{admin.map(row)}</SidebarMenu>
+				</SidebarGroup>
+			)}
+			<SidebarGroup>
+				<SidebarGroupLabel className="text-[11px] tracking-wider uppercase">
+					Recent
+				</SidebarGroupLabel>
+				<SidebarMenu>
+					{loading &&
+						[0, 1, 2, 3, 4].map((i) => (
+							<SidebarMenuItem key={i}>
+								<SidebarMenuSkeleton />
+							</SidebarMenuItem>
+						))}
+					{chats.filter((c) => !c.admin).map(row)}
+				</SidebarMenu>
+			</SidebarGroup>
+		</>
 	);
 }

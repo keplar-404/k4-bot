@@ -74,9 +74,17 @@ export async function connectedSlugs(userId: string, fresh = false) {
 	await store(key, data);
 	return new Set(data);
 }
+// The catalog (~1,900 apps, the same for every user) is kept in this process for
+// 10 minutes, so @ searches don't re-read the whole row from Neon each time.
+// shortcut: per instance; a refresh on another instance shows here within 10 minutes.
+const CATALOG_MEM_MS = 10 * 60_000;
+let memCatalog: { data: CatalogApp[]; updatedAt: Date; at: number } | undefined;
 async function catalogFor(userId: string) {
+	if (memCatalog && Date.now() - memCatalog.at < CATALOG_MEM_MS)
+		return memCatalog.data;
 	const catalog = await cached<CatalogApp[]>("catalog");
 	if (!catalog) return (await refreshCatalog(userId)).data;
+	memCatalog = { ...catalog, at: Date.now() };
 	if (Date.now() - catalog.updatedAt.getTime() > DAY)
 		void refreshCatalog(userId).catch(() => {}); // stale: serve it, refresh behind
 	return catalog.data;
@@ -91,6 +99,7 @@ const refreshCatalog = (userId: string) => {
 				.filter((t) => t.slug !== "composio" && !CUSTOM.test(t.slug))
 				.map((t) => ({ slug: t.slug, name: t.name, logo: t.logo }));
 			await store("catalog", data);
+			memCatalog = { data, updatedAt: new Date(), at: Date.now() };
 			return { data, updatedAt: new Date() };
 		})
 		.finally(() => {

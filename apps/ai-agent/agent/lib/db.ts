@@ -3,7 +3,7 @@
 import { neon } from "@neondatabase/serverless";
 import type { Db } from "@repo/shared/db";
 import * as schema from "@repo/shared/schema";
-import { drizzle } from "drizzle-orm/neon-http";
+import { drizzle, type NeonHttpDatabase } from "drizzle-orm/neon-http";
 
 let client: Db | undefined;
 
@@ -12,6 +12,9 @@ export function db(): Db {
 	client ??= drizzle(neon(process.env.DATABASE_URL), { schema });
 	return client;
 }
+
+/** The same client with neon-http's own API (`batch`: several writes as one). */
+export const httpDb = () => db() as NeonHttpDatabase<typeof schema>;
 
 /** The signed-in app user behind a session's auth, or null (TUI, OIDC callers). */
 export function appUserId(

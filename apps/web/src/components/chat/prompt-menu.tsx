@@ -9,6 +9,7 @@ import {
 	ArchiveIcon,
 	AudioLinesIcon,
 	BlocksIcon,
+	BrushCleaningIcon,
 	GlobeIcon,
 	ImageIcon,
 	LanguagesIcon,
@@ -108,10 +109,16 @@ let skillList: Promise<Skill[]> | undefined;
 export const clearSkills = () => {
 	skillList = undefined;
 };
+// Skill names seen this page load, so their /name gets the command highlight too.
+const skillNames = new Set<string>();
 const getSkills = () => {
 	skillList ??= api.api.me.skills
 		.$get()
 		.then(async (r) => (r.ok ? (await r.json()).skills : []))
+		.then((list: Skill[]) => {
+			for (const k of list) skillNames.add(`/${k.name}`.toLowerCase());
+			return list;
+		})
 		.catch(() => []);
 	return skillList;
 };
@@ -158,8 +165,8 @@ const appIcon = (a: Pick<App, "logo">) =>
 	);
 
 // The / commands. They stay in the message as typed; the agent reads what each means
-// (agent/instructions.md). A solo one is the whole message; /compact never reaches
-// the agent as text: the chat compacts the session instead (chat.tsx).
+// (agent/instructions.md). A solo one is the whole message; /compact and /clear never
+// reach the agent as text: the chat compacts or clears the session instead (chat.tsx).
 type Command = {
 	name: string;
 	desc: string;
@@ -191,7 +198,19 @@ const COMMANDS: Command[] = [
 		icon: <ArchiveIcon />,
 		solo: true,
 	},
+	{
+		name: "/clear",
+		desc: "Delete this chat's history and start fresh",
+		icon: <BrushCleaningIcon />,
+		solo: true,
+	},
 ];
+
+/** A real / command or a skill of this user (loaded with the / menu), not any /word. */
+export const isCommand = (word: string) => {
+	const w = word.toLowerCase();
+	return COMMANDS.some((c) => c.name === w) || skillNames.has(w);
+};
 
 /** The commands written in a message, in order. */
 export const commandsIn = (text: string) =>

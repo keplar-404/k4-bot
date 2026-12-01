@@ -1,10 +1,8 @@
 import { zValidator } from "@hono/zod-validator";
-import { removeChatUsers, sessionTree } from "@repo/shared/agent-users";
-import { chatPrefix } from "@repo/shared/files";
-import { deletePrefix } from "@repo/shared/r2";
+import { wipeChat } from "@repo/shared/chat-wipe";
 import { agentEvent, chat } from "@repo/shared/schema";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
 import { db } from "./db";
@@ -24,18 +22,40 @@ const eveUrl = process.env.EVE_URL ?? webUrl;
 // Chained so Hono RPC can infer every route's types (hono.dev/docs/guides/rpc).
 export const chats = new Hono<Env>()
 	.use(requireUser)
+	// The list, and the Admin chat: made here on the user's first visit (one insert
+	// per user, ever; the unique index stops a second one from a parallel request).
 	.get("/", async (c) => {
-		const rows = await db
-			.select({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt })
-			.from(chat)
-			.where(
-				and(
-					eq(chat.userId, c.get("user").id),
-					// Routine runs have their own history (routines.ts), not Recent.
-					sql`not exists (select 1 from user_routine_run r where r.chat_id = ${chat.id})`,
-				),
-			)
-			.orderBy(desc(chat.updatedAt));
+		const userId = c.get("user").id;
+		const list = () =>
+			db
+				.select({
+					id: chat.id,
+					title: chat.title,
+					admin: chat.admin,
+					updatedAt: chat.updatedAt,
+				})
+				.from(chat)
+				.where(
+					and(
+						eq(chat.userId, userId),
+						// Routine runs have their own history (routines.ts), not Recent.
+						sql`not exists (select 1 from user_routine_run r where r.chat_id = ${chat.id})`,
+					),
+				)
+				.orderBy(desc(chat.updatedAt));
+		let rows = await list();
+		if (!rows.some((r) => r.admin)) {
+			await db
+				.insert(chat)
+				.values({
+					id: crypto.randomUUID(),
+					userId,
+					title: "Admin",
+					admin: true,
+				})
+				.onConflictDoNothing();
+			rows = await list();
+		}
 		return c.json({ chats: rows }, 200);
 	})
 	.post(
@@ -149,75 +169,47 @@ export const chats = new Hono<Env>()
 			return c.json({ id: row.id }, 200);
 		},
 	)
+	// Delete a chat agent (not the Admin chat), or /clear: only its conversation.
 	.delete("/:id", chatId, async (c) => {
-		const userId = c.get("user").id;
-		const [row] = await db
-			.select({ eveSessionId: chat.eveSessionId })
-			.from(chat)
-			.where(
-				and(eq(chat.id, c.req.valid("param").id), eq(chat.userId, userId)),
-			);
-		if (!row) return c.json({ error: "Not found" }, 404);
-		if (row.eveSessionId) {
-			// eve docs: POST /session/:id/end retires the session. Sent as this user
-			// (their token), so the agent's ownership check applies. A failure must not
-			// block deleting the user's own data: the session just stays unused.
-			try {
-				const res = await fetch(
-					`${eveUrl}/eve/v1/session/${encodeURIComponent(row.eveSessionId)}/end`,
-					{
-						method: "POST",
-						headers: {
-							"content-type": "application/json",
-							authorization: c.req.header("authorization") ?? "",
-						},
-						body: JSON.stringify({ reason: "Deleted by user" }),
-						signal: AbortSignal.timeout(10_000),
-					},
-				);
-				// 404/410: the session is already gone or expired; 409: already ending.
-				if (!res.ok && ![404, 409, 410].includes(res.status)) {
-					console.error("end session failed", row.eveSessionId, res.status);
-				}
-			} catch (error) {
-				console.error("end session failed", row.eveSessionId, error);
-			}
-		}
-		// The chat's shared files and media in R2. Like ending the session, a failure
-		// must not block deleting the user's data: it is logged and the objects stay.
-		const chatId = c.req.valid("param").id;
-		await deletePrefix(chatPrefix(userId, chatId))
-			.then(({ failed }) => {
-				if (failed.length)
-					console.error("chat files not deleted", chatId, failed.length);
-			})
-			.catch((error) => console.error("chat files not deleted", chatId, error));
-		// The chat's agent and its helpers (agent-users.ts): read before their rows go.
-		const sessions = row.eveSessionId
-			? await sessionTree(db, userId, row.eveSessionId)
-			: [];
-		// drizzle skill: multi-step writes that must succeed together go in a transaction.
-		await db.transaction(async (tx) => {
-			if (sessions.length) {
-				await tx
-					.delete(agentEvent)
-					.where(
-						and(
-							inArray(agentEvent.sessionId, sessions),
-							eq(agentEvent.userId, userId),
-						),
-					);
-			}
-			await tx
-				.delete(chat)
-				.where(
-					and(eq(chat.id, c.req.valid("param").id), eq(chat.userId, userId)),
-				);
-		});
-		// Their Linux users go now if the computer is on; a paused one is not woken
-		// (the sweep at its next start removes them). Not awaited: deleting stays quick.
-		void removeChatUsers(db, userId, sessions).catch((error) =>
-			console.error("chat agent users not removed", chatId, error),
-		);
+		const done = await wipe(c, false);
+		if (done === "admin")
+			return c.json({ error: "The Admin chat can't be deleted." }, 403);
+		if (done === "not-found") return c.json({ error: "Not found" }, 404);
 		return c.json({ ok: true }, 200);
+	})
+	.post("/:id/clear", chatId, async (c) => {
+		if ((await wipe(c, true)) === "not-found")
+			return c.json({ error: "Not found" }, 404);
+		return c.json({ ok: true }, 200);
+	});
+
+// eve docs: POST /session/:id/end retires the session. Sent as this user (their
+// token), so the agent's ownership check applies. 404/410: already gone or expired;
+// 409: already ending.
+const wipe = (c: Context<Env>, keep: boolean) =>
+	wipeChat(db, c.get("user").id, c.req.param("id") ?? "", {
+		keep,
+		// drizzle skill: multi-step writes that must succeed together go in a transaction.
+		atomic: (writes) =>
+			db.transaction(async (tx) => {
+				for (const q of writes(tx)) await q;
+			}),
+		end: async (sid) => {
+			const res = await fetch(
+				`${eveUrl}/eve/v1/session/${encodeURIComponent(sid)}/end`,
+				{
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						authorization: c.req.header("authorization") ?? "",
+					},
+					body: JSON.stringify({
+						reason: keep ? "Cleared by user" : "Deleted by user",
+					}),
+					signal: AbortSignal.timeout(10_000),
+				},
+			);
+			if (!res.ok && ![404, 409, 410].includes(res.status))
+				throw new Error(String(res.status));
+		},
 	});

@@ -381,21 +381,60 @@ export function VisionPicker({ value, onChange }: PickerProps) {
 	);
 }
 
-// OpenRouter's live list of image models (public, no key; docs: image-generation),
-// once per page load. Names read "Google: Nano Banana 2 (...)": the lab, then the model.
-type ImageModel = { id: string; name: string; lab: string };
+// OpenRouter's live list of image models (public, no key; docs: image-generation).
+// Names read "Google: Nano Banana 2 (...)": the lab, then the model.
+// `edit`: the model takes an image too (input_modalities), so it can edit one; the
+// agent's media tool checks the same list before an edit (agent/lib/media.ts).
+// The slim list (id, name, lab, edit) is kept in localStorage for a day: a page load reads
+// nothing from OpenRouter (the full list is ~56 KB). After a day it is fetched again.
+type ImageModel = { id: string; name: string; lab: string; edit: boolean };
+const IMAGE_KEY = "k4-image-models-2"; // -2: copies before `edit` are refetched
+const IMAGE_TTL = 24 * 60 * 60_000;
 let imageList: Promise<ImageModel[]> | undefined;
 const getImageModels = () => {
+	try {
+		localStorage.removeItem("k4-image-models"); // the old copy, without `edit`
+		const saved = JSON.parse(localStorage.getItem(IMAGE_KEY) ?? "null") as {
+			at: number;
+			list: ImageModel[];
+		} | null;
+		if (saved && Date.now() - saved.at < IMAGE_TTL && saved.list.length)
+			imageList ??= Promise.resolve(saved.list);
+	} catch {} // no storage: fetch every load, as before
 	imageList ??= fetch("https://openrouter.ai/api/v1/images/models")
 		.then((r) => (r.ok ? r.json() : { data: [] }))
-		.then(({ data }: { data: { id: string; name: string }[] }) =>
-			data.map(({ id, name }) => {
-				const [lab, rest] = name.includes(": ")
-					? name.split(": ", 2)
-					: ["", name];
-				return { id, name: rest, lab: lab || id.split("/")[0] };
-			}),
+		.then(
+			({
+				data,
+			}: {
+				data: {
+					id: string;
+					name: string;
+					architecture?: { input_modalities?: string[] };
+				}[];
+			}) =>
+				data.map(({ id, name, architecture }) => {
+					const [lab, rest] = name.includes(": ")
+						? name.split(": ", 2)
+						: ["", name];
+					return {
+						id,
+						name: rest,
+						lab: lab || id.split("/")[0],
+						edit: !!architecture?.input_modalities?.includes("image"),
+					};
+				}),
 		)
+		.then((list) => {
+			try {
+				if (list.length)
+					localStorage.setItem(
+						IMAGE_KEY,
+						JSON.stringify({ at: Date.now(), list }),
+					);
+			} catch {}
+			return list;
+		})
 		.catch(() => {
 			imageList = undefined; // try again next time the picker opens
 			return [];
@@ -506,8 +545,16 @@ export function ImagePicker({ value, onChange }: PickerProps) {
 											>
 												{item.name}
 											</span>
+											{item.edit && (
+												<span
+													title="Takes an image too: attach one and use /image to edit it"
+													className="ml-auto shrink-0 rounded border px-1 text-[10px] text-muted-foreground"
+												>
+													Edits images
+												</span>
+											)}
 											<CheckIcon
-												className={`ml-auto size-3.5 shrink-0 ${on ? "" : "invisible"}`}
+												className={`size-3.5 shrink-0 ${item.edit ? "" : "ml-auto"} ${on ? "" : "invisible"}`}
 											/>
 										</button>
 									);

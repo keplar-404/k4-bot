@@ -29,7 +29,8 @@ export function EditAgentAction({
 }: {
 	chat: { id: string; title: string };
 	onRenamed: (title: string) => void;
-	onDelete: () => void;
+	/** Missing: the chat can't be deleted (the Admin chat). */
+	onDelete?: () => void;
 }) {
 	const [open, setOpen] = useState(false);
 	// Set once Change has loaded the chat: the popup shows the form.
@@ -81,7 +82,9 @@ export function EditAgentAction({
 						<DialogDescription>
 							{editing
 								? "Its new name and instructions apply from the next message."
-								: "Change this chat's agent, or delete the chat."}
+								: onDelete
+									? "Change this chat's agent, or delete the chat."
+									: "Change this chat's agent. It can't be deleted."}
 						</DialogDescription>
 					</DialogHeader>
 					{editing ? (
@@ -97,16 +100,18 @@ export function EditAgentAction({
 								<SquarePenIcon data-icon="inline-start" />
 								{loading ? "Loading…" : "Change"}
 							</Button>
-							<Button
-								variant="destructive"
-								onClick={() => {
-									setOpen(false);
-									onDelete();
-								}}
-							>
-								<Trash2Icon data-icon="inline-start" />
-								Delete
-							</Button>
+							{onDelete && (
+								<Button
+									variant="destructive"
+									onClick={() => {
+										setOpen(false);
+										onDelete();
+									}}
+								>
+									<Trash2Icon data-icon="inline-start" />
+									Delete
+								</Button>
+							)}
 						</DialogFooter>
 					)}
 				</DialogContent>

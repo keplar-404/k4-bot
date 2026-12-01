@@ -41,3 +41,42 @@ export const overQuota = (
 	kind: keyof typeof QUOTA,
 	amount: number,
 ) => overLimit(db(), `media:${kind}:${userId}`, QUOTA[kind], DAY_MS, amount);
+
+// Which image models take an image as input (OpenRouter's public list, its
+// architecture.input_modalities): only those can edit. One fetch a day per process.
+// shortcut: per instance, like the web picker's daily copy.
+let editors: { at: number; ids: Promise<Set<string> | null> } | undefined;
+async function imageEditors() {
+	if (!editors || Date.now() - editors.at > DAY_MS)
+		editors = {
+			at: Date.now(),
+			ids: openrouter("images/models", undefined, 20_000)
+				.then(async (res) => {
+					if (!res.ok) throw new Error(String(res.status));
+					const { data } = (await res.json()) as {
+						data: {
+							id: string;
+							architecture?: { input_modalities?: string[] };
+						}[];
+					};
+					return new Set(
+						data
+							.filter((m) =>
+								m.architecture?.input_modalities?.includes("image"),
+							)
+							.map((m) => m.id),
+					);
+				})
+				.catch(() => {
+					editors = undefined; // try again on the next edit
+					return null;
+				}),
+		};
+	return editors.ids;
+}
+
+/** False only when OpenRouter's list says this model can't take an image. */
+export async function canEditImages(model: string) {
+	const ids = await imageEditors();
+	return !ids || ids.has(model); // list unavailable: let OpenRouter decide
+}
