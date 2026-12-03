@@ -101,14 +101,7 @@ const SUGGESTIONS = [
 	"What can you do?",
 ];
 
-// Talks to the eve agent in apps/ai-agent through /eve/v1/* (see next.config.ts).
-// Every request carries the user's Neon Auth token, which the agent checks.
-// Saved chats follow eve's Next.js guide: create the chat record before the
-// first message, save the session id from onSessionChange, reopen with
-// initialSession + resume, and switch the URL with History.replaceState.
-// The chat only reopens if its session id is saved, so retry a few times.
-// Change the address bar only. The native method, because Next patches
-// window.history.replaceState to sync its router, and this must not navigate.
+// Native method: Next patches history.replaceState and would navigate.
 const setUrl = (path: string) =>
 	History.prototype.replaceState.call(
 		window.history,
@@ -119,8 +112,6 @@ const setUrl = (path: string) =>
 
 const MODES = ["ask", "plan", "full"];
 
-// The last model/mode this browser picked. Read after mount (the server render has
-// no localStorage); a stored value that is no longer allowed falls back to the default.
 function useStored(key: string, initial: string, ok: (v: string) => boolean) {
 	const [value, setValue] = useState(initial);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: read once per key on mount (`ok` is new each render)
@@ -139,10 +130,6 @@ function useStored(key: string, initial: string, ok: (v: string) => boolean) {
 	return [value, set] as const;
 }
 
-// The session can't continue: missing from this World (404), deleted after it
-// ended (410 session_expired), its deployment is gone (409 session_stranded), or
-// a send found it ended or missing (409 session_not_active).
-// The next message starts a new session instead of showing an error.
 const DEAD = new Set([
 	"session_expired",
 	"session_stranded",
@@ -150,6 +137,13 @@ const DEAD = new Set([
 ]);
 function isDeadSession(error: unknown) {
 	if (ClientError.is(error) && error.status === 404) return true;
+	// eve dev leaves runs from its previous start dormant; sends to them fail with 500.
+	if (
+		process.env.NODE_ENV === "development" &&
+		ClientError.is(error) &&
+		error.status === 500
+	)
+		return true;
 	const code = (error as { code?: unknown } | undefined)?.code;
 	return typeof code === "string" && DEAD.has(code);
 }
@@ -168,9 +162,6 @@ async function saveSession(id: string, eveSessionId: string) {
 	return false;
 }
 
-// Long chats draw only their newest messages; reaching the top (or the button, for
-// keyboard users) adds older ones. eve still holds every event: this only limits
-// rendering. The scroller keeps the reading position when older items are added.
 const PAGE = 50;
 function OlderMessages({
 	hidden,
@@ -205,26 +196,20 @@ export function Chat({
 }: {
 	chatId?: string;
 	sessionId?: string | null;
-	/** eve's own cursor, as cached in this browser (eve docs: store `session` as given). */
 	session?: ClientSessionState;
-	/** Saved events of this session (backend GET /api/chats/:id), shown before catch-up. */
 	events?: unknown[];
 }) {
 	const chatIdRef = useRef(savedChatId);
 	const savedSessionRef = useRef(sessionId ?? undefined);
 	const agent = useEveAgent({
-		// The agent checks this token on every request; it is re-read each time.
 		auth: { bearer: async () => (await getToken()) ?? "" },
-		followAgents: true, // helper agents' live work (subagents.tsx)
+		followAgents: true,
 		...(sessionId
 			? {
 					initialSession: session ?? { sessionId, streamIndex: 0 },
 					initialEvents: events as UseEveAgentOptions["initialEvents"],
 				}
 			: {}),
-		// Follow the stream only while there is something to see: a turn running or
-		// waiting on the user. An idle chat closes it (on Vercel an open stream is a
-		// running function); eve reopens it on the next send, answer or resume.
 		followWhile: (view) =>
 			activeTurn(view) !== undefined || openInteractions(view).length > 0,
 		onSessionChange: (session) => {
@@ -234,7 +219,7 @@ export function Chat({
 			savedSessionRef.current = sid;
 			void saveSession(id, sid).then((ok) => {
 				if (ok) return;
-				savedSessionRef.current = undefined; // let the next change try again
+				savedSessionRef.current = undefined;
 				toast.error(
 					"Could not save this chat. It may be missing from history.",
 				);
@@ -243,8 +228,6 @@ export function Chat({
 	});
 	useSubagents(agent);
 	const [input, setInput] = useState("");
-	// A `byok:` model is checked by the agent, which falls back to the free model when
-	// it isn't in the catalog; the key check happens there too.
 	const [model, setModel] = useStored(
 		"k4.model",
 		defaultModelId,
@@ -270,7 +253,6 @@ export function Chat({
 	const madeAgents = useRef(new Set<string>());
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const marksRef = useRef<HTMLDivElement>(null);
-	// Bumped on each model change: replays the bar's rainbow sweep.
 	const [sweep, setSweep] = useState(0);
 	const [upload, setUpload] = useState<{
 		name: string;
@@ -280,9 +262,6 @@ export function Chat({
 		state: "uploading" | "done" | "error";
 	}>();
 
-	// A file goes from this browser straight to R2 (backend POST /api/files/upload signs
-	// a 60 s link for its exact size and type). The message carries the file itself, so
-	// the model reads it, and its id, so the agent can copy it to its computer.
 	async function attach(file: File) {
 		const chatId = chatIdRef.current;
 		if (!chatId) return;
@@ -307,28 +286,19 @@ export function Chat({
 	}
 
 	const dead = isDeadSession(agent.error);
-	// A dead session's resume can retry for a long time; the next send replaces
-	// the session, so the composer stays usable.
 	const resuming = agent.status === "resuming" && !dead;
 
-	// The saved events already show the whole chat, so an idle chat makes no
-	// request to eve when it opens (no stream, no retries on a dead session).
-	// Only a turn still running or waiting on the user is resumed.
+	// Resume only a running turn; a paused question shows at once from saved events.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: once, on open
 	useEffect(() => {
 		if (
 			sessionId &&
-			// No saved events yet: a session still on its first turn (a routine run).
 			(!events?.length ||
-				activeTurn(agent.view) ||
-				openInteractions(agent.view).length > 0)
+				(activeTurn(agent.view) && openInteractions(agent.view).length === 0))
 		)
 			void agent.resume().catch(() => {});
 	}, []);
-	// Real start order of every part, so parallel steps render as produced.
 	const order = startOrder(agent.events);
-	// Turns of earlier sessions of this chat, shown above the live one. The new
-	// session repeats them as imported history; those copies are hidden.
 	const [past, setPast] = useState<{
 		messages: typeof agent.messages;
 		order: typeof order;
@@ -338,16 +308,18 @@ export function Chat({
 		: agent.messages;
 	const empty = past.messages.length === 0 && live.length === 0;
 	const [shown, setShown] = useState(PAGE);
+	// Earlier sessions are over: their rows never stream.
 	const rows = [
-		// Each session numbers its turns from 0, so earlier sessions'
-		// ids repeat: prefix them with their position.
-		...past.messages.map((m, i) => [m, past.order, `p${i}:${m.id}`] as const),
-		...live.map((m) => [m, order, m.id] as const),
+		...past.messages.map(
+			(m, i) => [m, past.order, `p${i}:${m.id}`, true] as const,
+		),
+		...live.map((m) => [m, order, m.id, false] as const),
 	];
 	const hidden = Math.max(0, rows.length - shown);
-	const running = activeTurn(agent.view) !== undefined;
+	// A turn paused on a question isn't running: no timer, normal Send.
+	const waiting = openInteractions(agent.view).length > 0;
+	const running = activeTurn(agent.view) !== undefined && !waiting;
 	const busy = agent.status === "busy" || running;
-	// The mic types into the prompt bar, after what is already there.
 	const voice = useDictation((text) =>
 		setInput((v) => (v.trim() ? `${v.trimEnd()} ${text}` : text)),
 	);
@@ -355,14 +327,9 @@ export function Chat({
 		draft: input,
 		setDraft: setInput,
 		focus: () => inputRef.current?.focus(),
-		// Files go to this chat's agent, so the chat needs its session first.
 		attach: agent.session ? () => fileRef.current?.click() : undefined,
 		setMode,
 	});
-	// Tools running right now, in one pass: memory edits lock Settings > Memory,
-	// computer tools open the Computer panel.
-	// A question the agent asks after using the computer (a captcha or sign-in to do
-	// by hand) opens the panel too.
 	let savingMemory = false;
 	let usingComputer = false;
 	let usedComputer = false;
@@ -379,13 +346,10 @@ export function Chat({
 				usedComputer = true;
 				computerSteps.push(p);
 			}
-			// Chat agents plug-in (tools/create_agent.ts): a new agent made in this view
-			// joins the sidebar. Only calls seen running here, so old chats don't re-add.
 			if (p.name === "create_agent" || p.name === "edit_agent") {
 				const out = p.output as { id?: string; name?: string } | undefined;
 				if (RUNNING.has(p.state)) madeAgents.current.add(p.callId);
 				else if (out?.id && out.name && madeAgents.current.delete(p.callId))
-					// After render: the sidebar's state can't change during this one.
 					queueMicrotask(() =>
 						notifyChatsChanged({
 							id: out.id as string,
@@ -393,7 +357,6 @@ export function Chat({
 						}),
 					);
 			}
-			// The Admin agent deleted chat agents: drop their copies here, reload the list.
 			if (p.name === "delete_agent") {
 				const out = p.output as { deleted?: { id: string }[] } | undefined;
 				if (RUNNING.has(p.state)) madeAgents.current.add(p.callId);
@@ -422,7 +385,6 @@ export function Chat({
 		setComputerBusy(usingComputer);
 		return () => setComputerBusy(false);
 	}, [usingComputer]);
-	// One key per step and state, so the store only changes when a step does.
 	const stepsKey = computerSteps.map((p) => p.callId + p.state).join();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: stepsKey stands for computerSteps
 	useEffect(() => {
@@ -435,8 +397,6 @@ export function Chat({
 		return () => setComputerSession(undefined);
 	}, [eveSession]);
 
-	// Cache the chat in this browser whenever it settles (a turn done, or waiting on
-	// the user), so reopening it reads nothing from Neon. Not while streaming.
 	useEffect(() => {
 		const id = chatIdRef.current;
 		if (!id || !agent.session || agent.status !== "idle") return;
@@ -446,35 +406,47 @@ export function Chat({
 		});
 	}, [agent.status, agent.session, agent.events]);
 
-	async function send(
+	// One send at a time: a ref, since state lags a fast double Enter.
+	const sending = useRef(false);
+	const [pending, setPending] = useState<string>();
+	async function send(text: string) {
+		if (!text.trim() || resuming || sending.current) return;
+		const names = commandsIn(text).map((c) => c.name);
+		sending.current = true;
+		setPending(
+			names.includes("/clear")
+				? "Clearing this chat…"
+				: names.includes("/compact")
+					? "Compacting this chat…"
+					: "Sending…",
+		);
+		try {
+			await sendNow(text);
+		} finally {
+			sending.current = false;
+			setPending(undefined);
+		}
+	}
+
+	async function sendNow(
 		text: string,
 		dead_ = dead,
 		picked?: string[],
 		pickedChats?: string[],
 	) {
-		if (!text.trim() || resuming) return;
-		// /compact sends no message: eve summarizes the history (after a running turn).
 		if (commandsIn(text).some((c) => c.name === "/compact")) {
 			setInput("");
 			if (!agent.session || dead_)
 				return void toast.info("Nothing to compact yet.");
-			return void agent.compact().then(
+			return void (await agent.compact().then(
 				() => toast.success("Compacting this chat to free its context."),
 				() => toast.error("Could not compact this chat."),
-			);
+			));
 		}
-		// /clear sends no message: the backend deletes this chat's conversation (its
-		// name and instructions stay), then this page starts over with a new session.
 		if (commandsIn(text).some((c) => c.name === "/clear")) {
 			const id = chatIdRef.current;
 			setInput("");
 			if (!id || empty) return void toast.info("Nothing to clear yet.");
-			if (
-				!window.confirm(
-					"Delete this chat's whole history? This can't be undone.",
-				)
-			)
-				return;
 			const res = await api.api.chats[":id"].clear
 				.$post({ param: { id } })
 				.catch(() => undefined);
@@ -486,14 +458,11 @@ export function Chat({
 			agent.newSession();
 			return void toast.success("Chat cleared.");
 		}
-		// Chips (apps, commands) go back to the text they stand for.
 		const t = menu.compose(text.trim());
 		const mcp = picked ?? menu.pickedMcp();
 		const chats = pickedChats ?? menu.pickedChats();
 		menu.clearChips();
 		setInput("");
-		// The old session is gone: keep its turns on screen, start a new session, and
-		// let the agent load the conversation from Neon for it.
 		const reseed = dead_ && chatIdRef.current;
 		if (reseed) {
 			setPast({ messages: [...past.messages, ...live], order });
@@ -503,19 +472,14 @@ export function Chat({
 			const res = await api.api.chats
 				.$post({ json: { title: t.slice(0, 80) } })
 				.catch(() => undefined);
-			if (!res?.ok) return setInput(t); // offline too: keep what they typed
+			if (!res?.ok) return setInput(t);
 			const { id } = await res.json();
 			chatIdRef.current = id;
 			setUrl(`/dashboard/chat/${encodeURIComponent(id)}`);
 			notifyChatsChanged({ id, title: t.slice(0, 80).trim() });
 		}
-		// Sent while running, the message steers the current turn.
 		try {
-			// The agent finds an uploaded file on its computer by this path.
 			const file = upload?.state === "done" ? upload : undefined;
-			// A model that can't take the file itself (text-only, or one of the user's
-			// own models without PDF support) gets the id and calls view_file, where a
-			// vision model reads it.
 			const inline =
 				!textOnly &&
 				!(file?.type === "application/pdf" && current.pdf === false);
@@ -543,19 +507,17 @@ export function Chat({
 					mode,
 					vision,
 					image,
-					// The user's time zone: the agent adds their local time to the message.
 					tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
 					...(mcp.length ? { mcp } : {}),
 					...(chats.length ? { chats } : {}),
 					...(reseed ? { reseed } : {}),
-					// The agent reads this chat's own name and instructions (if any).
 					chat: chatIdRef.current,
 				},
 			});
 			if (file) setUpload(undefined);
 		} catch (error) {
-			// Found out only now that the session is gone: send again on a new one.
-			if (!reseed && isDeadSession(error)) return send(t, true, mcp, chats);
+			// Session gone (other PC or restart): retry once in a new seeded session.
+			if (!reseed && isDeadSession(error)) return sendNow(t, true, mcp, chats);
 			setInput(t);
 		}
 	}
@@ -563,7 +525,6 @@ export function Chat({
 	return (
 		<MessageScrollerProvider autoScroll>
 			<div className="flex h-[calc(100dvh-4rem)] min-h-0 w-full flex-col gap-2 px-3 pb-1.5 *:mx-auto *:w-full *:max-w-4xl sm:px-6">
-				{/* full width so the empty side space scrolls the chat too */}
 				<div className="min-h-0 flex-1 max-w-none!">
 					{resuming && empty ? (
 						<MessagesSkeleton />
@@ -586,14 +547,18 @@ export function Chat({
 									aria-busy={busy}
 									className="mx-auto max-w-4xl gap-6 pb-8"
 								>
-									{rows.slice(hidden).map(([m, o, key]) => (
+									{rows.slice(hidden).map(([m, o, key, ended]) => (
 										<MessageScrollerItem key={key} messageId={key}>
 											{m.role === "user" ? (
 												<UserMessage message={m} />
 											) : (
 												<AssistantMessage
 													message={m}
-													streaming={m.metadata?.status === "streaming"}
+													streaming={
+														!ended &&
+														!waiting &&
+														m.metadata?.status === "streaming"
+													}
 													order={o}
 												/>
 											)}
@@ -631,26 +596,24 @@ export function Chat({
 					</div>
 				)}
 
-				{/* Next to the input, under the turn that failed, so it reads as that turn's result. */}
 				{agent.error && !busy && !dead && (
 					<p role="alert" className="text-sm text-destructive">
 						{agent.error.message}
 					</p>
 				)}
 
-				{/* What the agent is waiting on (eve human-in-the-loop), above the prompt bar. */}
-				{/* Only once the stream has caught up: eve refuses answers while it resumes. */}
-				{!resuming && (
+				{!resuming && !dead && (
 					<OpenRequests
 						view={agent.view}
 						onAnswer={(answers) =>
 							agent.respond(answers).catch((error: unknown) => {
-								// Reopening a chat (back from connecting an app) resumes its stream
-								// first, and eve refuses answers until then. The Connect card retries
-								// by itself, so that one isn't a failure to show.
+								if (isDeadSession(error))
+									return void toast.info(
+										"This session is no longer running (it was on another computer, or the agent restarted). Send a message to continue the chat.",
+									);
 								if (!/resuming/.test(String((error as Error)?.message)))
 									toast.error("Could not send your answer. Try again.");
-								throw error; // the card re-enables its Send button
+								throw error;
 							})
 						}
 					/>
@@ -709,9 +672,6 @@ export function Chat({
 								)}
 							</InputGroupAddon>
 						)}
-						{/* The sent message's command highlight, drawn behind the text (same
-						    padding, font and wrapping; letters transparent, so the caret, typing
-						    and selection stay the textarea's own). */}
 						<div className="relative w-full">
 							<div
 								ref={marksRef}
@@ -721,7 +681,8 @@ export function Chat({
 								{withCommands(
 									`${input}
 `,
-									"rounded-md bg-primary/20 py-0.5 text-transparent ring-1 ring-primary/50",
+									// -mx cancels px so the box widens without moving the text under it.
+									"-mx-1 rounded-md bg-primary/20 px-1 py-0.5 text-transparent ring-1 ring-primary/50",
 								)}
 							</div>
 							<InputGroupTextarea
@@ -770,7 +731,6 @@ export function Chat({
 									if (f) void attach(f);
 								}}
 							/>
-							{/* Files, web search and apps: the same menu as typing @. */}
 							<InputGroupButton
 								type="button"
 								size="icon-sm"
@@ -832,11 +792,10 @@ export function Chat({
 								model={model}
 								effort={effort}
 								onModel={(m) => {
-									// The sparkle is for the flagship model only.
 									if (m !== model && modelIn(own, m).flagship)
 										setSweep((s) => s + 1);
 									setModel(m);
-									setEffort(undefined); // fall back to the new model's default
+									setEffort(undefined);
 								}}
 								onEffort={setEffort}
 							/>
@@ -860,18 +819,34 @@ export function Chat({
 									size="icon-sm"
 									variant="default"
 									className="ml-auto rounded-lg transition-transform enabled:active:scale-95"
-									disabled={!input.trim() || resuming}
+									disabled={!input.trim() || resuming || !!pending}
 								>
-									<ArrowUpIcon />
-									<span className="sr-only">Send</span>
+									{pending ? (
+										<LoaderCircleIcon className="animate-spin" />
+									) : (
+										<ArrowUpIcon />
+									)}
+									<span className="sr-only">{pending ?? "Send"}</span>
 								</InputGroupButton>
 							)}
 						</InputGroupAddon>
 					</InputGroup>
 				</form>
-				{/* A fixed slot, so the stats appearing never push the bar up. */}
-				<div className="flex h-5 shrink-0 items-center justify-center">
-					<ChatStats view={agent.view} contextWindow={current.contextWindow} />
+				<div
+					aria-live="polite"
+					className="flex h-5 shrink-0 items-center justify-center"
+				>
+					{pending ? (
+						<p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+							<LoaderCircleIcon aria-hidden className="size-3 animate-spin" />
+							{pending}
+						</p>
+					) : (
+						<ChatStats
+							view={agent.view}
+							contextWindow={current.contextWindow}
+						/>
+					)}
 				</div>
 			</div>
 		</MessageScrollerProvider>

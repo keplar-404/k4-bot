@@ -1,7 +1,5 @@
 "use client";
 
-// Chat agents plug-in: a chat's edit button in the sidebar. Opens a popup with Change
-// (the chat's name and instructions) and Delete.
 import { SquarePenIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,8 +16,7 @@ import { SidebarMenuAction } from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { type AgentFields, AgentForm } from "./agent-form";
 
-// GET /api/chats/:id with `after` past every line: the chat row, no events.
-// agent_event.line is a 32-bit int, so its max (a bigger number makes Postgres fail).
+// agent_event.line is int4: a bigger number makes Postgres fail.
 const NO_EVENTS = "2147483647";
 
 export function EditAgentAction({
@@ -29,11 +26,9 @@ export function EditAgentAction({
 }: {
 	chat: { id: string; title: string };
 	onRenamed: (title: string) => void;
-	/** Missing: the chat can't be deleted (the Admin chat). */
 	onDelete?: () => void;
 }) {
 	const [open, setOpen] = useState(false);
-	// Set once Change has loaded the chat: the popup shows the form.
 	const [editing, setEditing] = useState<AgentFields>();
 	const [loading, setLoading] = useState(false);
 
@@ -49,13 +44,24 @@ export function EditAgentAction({
 		setEditing({
 			title: body.chat.title,
 			instructions: body.chat.instructions ?? "",
+			memory: body.chat.memory ?? "",
 		});
 	}
 
-	async function save(fields: AgentFields) {
+	async function save({ memory, ...fields }: AgentFields) {
+		const was = editing?.memory;
+		// Memory only when changed, with what it was, so a newer agent save isn't overwritten.
+		const json =
+			memory !== undefined && was !== undefined && memory !== was
+				? { ...fields, memory, memoryWas: was }
+				: fields;
 		const res = await api.api.chats[":id"]
-			.$patch({ param: { id: chat.id }, json: fields })
+			.$patch({ param: { id: chat.id }, json })
 			.catch(() => undefined);
+		if (res?.status === 409)
+			return void toast.error(
+				"The agent changed its memory meanwhile. Reopen and try again.",
+			);
 		if (!res?.ok) return void toast.error("Could not save the changes.");
 		onRenamed(fields.title);
 		setOpen(false);

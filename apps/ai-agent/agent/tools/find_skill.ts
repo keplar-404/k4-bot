@@ -1,5 +1,3 @@
-// Searches the skills the user uploaded (Settings > Skills). Only names and
-// descriptions; load_skill reads one. Always the signed-in user's own skills.
 import { findSkills } from "@repo/shared/skills";
 import { defineTool } from "eve/tools";
 import { z } from "zod";

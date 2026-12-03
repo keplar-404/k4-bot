@@ -1,13 +1,3 @@
-// The user's own MCP servers (Settings > Custom connectors), for apps Composio's catalog
-// doesn't have. Composio hosts them as Custom MCP toolkits (docs: extending-sessions/
-// custom-mcp): it keeps each user's key or sign-in, refreshes tokens, and makes the
-// calls, so K4 never connects to a user's server itself. user_mcp only records which
-// user added which toolkit.
-//
-// Free (Hobby) plan: a custom toolkit is shared by every user of the Composio project,
-// one per URL. Users still connect their own accounts, but every session would see
-// every toolkit, so each session hides the ones this user didn't add (hiddenCustom).
-// On Pro, toolkits can be private (user_id = the user) and that step goes away.
 import { and, eq, ne, notInArray } from "drizzle-orm";
 import type { Db } from "./db";
 import { userMcp } from "./schema";
@@ -16,7 +6,6 @@ export const MCP_NAME = /^[a-z][a-z0-9-]{1,29}$/;
 export const MAX_MCP_PER_USER = 20;
 export type McpAuth = "none" | "key" | "oauth";
 
-/** The servers the user picked with @ for one message: valid names only, no repeats, at most the per-user cap. */
 export const pickedMcp = (raw: unknown): string[] =>
 	Array.isArray(raw)
 		? [
@@ -28,7 +17,6 @@ export const pickedMcp = (raw: unknown): string[] =>
 			].slice(0, MAX_MCP_PER_USER)
 		: [];
 
-/** Why Composio can't use this URL, or null. It must be a public https endpoint. */
 export function mcpUrlError(raw: string): string | null {
 	let url: URL;
 	try {
@@ -56,7 +44,7 @@ export const listMcp = (db: Db, userId: string) =>
 		.from(userMcp)
 		.where(eq(userMcp.userId, userId));
 
-/** Custom toolkits other users added and this one didn't: hidden from this user's sessions. */
+// Free plan shares toolkits per URL, so hide slugs only other users added.
 export async function hiddenCustom(db: Db, userId: string) {
 	const mine = db
 		.select({ slug: userMcp.slug })
@@ -69,7 +57,6 @@ export async function hiddenCustom(db: Db, userId: string) {
 	return rows.map((r) => r.slug);
 }
 
-/** Whether any user still has this toolkit (it is deleted at Composio when none does). */
 export async function slugInUse(db: Db, slug: string) {
 	const [row] = await db
 		.select({ slug: userMcp.slug })
@@ -79,7 +66,7 @@ export async function slugInUse(db: Db, slug: string) {
 	return !!row;
 }
 
-// ---- Composio's Custom MCP API (v3.1). @composio/core 0.31 has no methods for it.
+// ---- Composio Custom MCP API (v3.1); the SDK has no methods for it.
 const API = "https://backend.composio.dev/api/v3.1";
 export class ComposioError extends Error {}
 
@@ -105,12 +92,6 @@ const SCHEMES = {
 	DCR_OAUTH: "oauth",
 } as const;
 
-/**
- * The toolkit for `url`: created, or the one that already exists for it (one per URL
- * on the free plan; its auth stays as first chosen). API keys are typed on Composio's
- * connect page, never sent to K4: `{{generic_api_key}}` is where Composio puts each
- * user's key. Sign-in needs the server to allow client registration (DCR).
- */
 export async function ensureToolkit(o: {
 	name: string;
 	url: string;
@@ -149,8 +130,7 @@ export async function ensureToolkit(o: {
 		const found = await findToolkit(o.url);
 		if (found) return found;
 	}
-	// Composio can refuse a server (400) yet keep the toolkit it made; a later add of
-	// the same URL would then reuse that broken one. No other user had it (that's a 409).
+	// Composio may keep a refused toolkit; delete it so re-adds don't reuse it.
 	if (r.status === 400) {
 		const orphan = await findToolkit(o.url).catch(() => null);
 		if (orphan) await deleteToolkit(orphan.slug).catch(() => {});
@@ -163,7 +143,6 @@ export async function ensureToolkit(o: {
 	);
 }
 
-/** The shared custom toolkit already made for this URL. */
 async function findToolkit(url: string) {
 	const r = await call("/toolkits?type=custom&limit=1000");
 	type Item = {
@@ -182,7 +161,6 @@ async function findToolkit(url: string) {
 	};
 }
 
-/** Deletes the toolkit, its tools and everyone's connections to it (Composio revokes them). */
 export async function deleteToolkit(slug: string) {
 	const r = await call(`/custom/toolkits/${encodeURIComponent(slug)}`, {
 		method: "DELETE",
@@ -191,7 +169,6 @@ export async function deleteToolkit(slug: string) {
 		throw new ComposioError("Composio couldn't delete the server.");
 }
 
-/** The toolkit's tools (slug and one-line description), for the agent's instructions. */
 export async function toolkitTools(slug: string) {
 	const r = await call(
 		`/tools?toolkit_slug=${encodeURIComponent(slug)}&toolkit_versions=latest&limit=100`,
@@ -206,7 +183,6 @@ export async function toolkitTools(slug: string) {
 	};
 	return ((r.body?.items as Tool[] | undefined) ?? []).map((t) => {
 		const p = t.input_parameters;
-		// Inputs as "name: type" (required ones marked *), so the model can call it at once.
 		const inputs = Object.entries(p?.properties ?? {})
 			.map(
 				([k, v]) =>

@@ -1,15 +1,10 @@
 "use client";
 
-// The prompt bar's mic: record with the browser's MediaRecorder, then on stop the
-// backend has OpenRouter's Whisper turn it into text (backend transcribe.ts), which
-// goes into the prompt bar to edit and send. Any language Whisper knows (99+).
-// Reading replies aloud uses the browser's own speech (speechSynthesis).
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { API_URL } from "@/lib/api";
 import { getToken } from "@/lib/auth-client";
 
-/** Markdown read as plain words: no marks, links by their text, code skipped. */
 const plain = (md: string) =>
 	md
 		.replace(/```[\s\S]*?```/g, " (code) ")
@@ -17,7 +12,6 @@ const plain = (md: string) =>
 		.replace(/[#*_`>|~]/g, "")
 		.trim();
 
-/** Reads text aloud; a second call (or stopSpeaking) replaces the first. */
 export function speak(text: string, onEnd?: () => void) {
 	speechSynthesis.cancel();
 	const u = new SpeechSynthesisUtterance(plain(text));
@@ -27,19 +21,16 @@ export function speak(text: string, onEnd?: () => void) {
 }
 export const stopSpeaking = () => speechSynthesis.cancel();
 
-// Chrome and Firefox record webm, Safari mp4.
 const TYPES = ["audio/webm", "audio/ogg", "audio/mp4"];
 
-/** Record on the first toggle; on the second, transcribe and hand the text over. */
 export function useDictation(onText: (text: string) => void) {
-	// Known only in the browser: false during the server render, then checked.
+	// Known only in the browser: false during the server render.
 	const [supported, setSupported] = useState(false);
 	const [state, setState] = useState<"idle" | "recording" | "working">("idle");
 	const rec = useRef<MediaRecorder>(undefined);
 	useEffect(() => {
 		setSupported("MediaRecorder" in window && !!navigator.mediaDevices);
 	}, []);
-	// Leaving the chat stops the mic.
 	useEffect(
 		() => () =>
 			rec.current?.stream.getTracks().forEach((t) => {

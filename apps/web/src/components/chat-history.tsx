@@ -28,17 +28,14 @@ import {
 
 type Chat = { id: string; title: string; admin?: boolean };
 
-// The signed-in user's chats (the backend filters by user), newest first.
 export function ChatHistory() {
 	const [chats, setChats] = useState<Chat[]>([]);
 	const [loading, setLoading] = useState(true);
-	// A set, so starting a second delete keeps the first one's spinner.
 	const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
 	const pathname = usePathname();
 	const router = useRouter();
 
 	useEffect(() => {
-		// This browser's saved list shows at once; the API's answer replaces it.
 		let fresh = false;
 		void getCachedList().then((list) => {
 			if (list && !fresh) {
@@ -55,7 +52,6 @@ export function ChatHistory() {
 			setLoading(false);
 		};
 		void load();
-		// A chat made here comes with the event: add it, no reload.
 		const changed = (e: Event) => {
 			const created = (e as CustomEvent<Chat | undefined>).detail;
 			if (!created) return void load();
@@ -65,7 +61,6 @@ export function ChatHistory() {
 		return () => window.removeEventListener(CHATS_CHANGED, changed);
 	}, []);
 
-	// Save every change (load, create, delete) for the next page load.
 	useEffect(() => {
 		if (!loading)
 			void putCachedList(
@@ -98,7 +93,6 @@ export function ChatHistory() {
 				tooltip={chat.title}
 				render={<Link href={`/dashboard/chat/${chat.id}`} />}
 			>
-				{/* Collapsed sidebar: one icon per chat, its title in the tooltip. */}
 				{chat.admin ? (
 					<ShieldCheckIcon />
 				) : (
@@ -120,7 +114,6 @@ export function ChatHistory() {
 							c.map((x) => (x.id === chat.id ? { ...x, title } : x)),
 						)
 					}
-					// The Admin chat can be renamed and changed, never deleted.
 					onDelete={chat.admin ? undefined : () => void remove(chat)}
 				/>
 			)}
@@ -130,7 +123,6 @@ export function ChatHistory() {
 
 	return (
 		<>
-			{/* Pinned above Recent: the chat that manages the other chat agents. */}
 			{admin.length > 0 && (
 				<SidebarGroup>
 					<SidebarGroupLabel className="text-[11px] tracking-wider uppercase">

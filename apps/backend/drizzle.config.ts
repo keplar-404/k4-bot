@@ -10,7 +10,7 @@ export default defineConfig({
 		"../../packages/shared/src/schema.ts",
 		"../../packages/shared/src/routines.ts",
 	],
-	// push only touches these tables, never anything else in the DB
+	// push only touches these tables
 	tablesFilter: [
 		"rate_limit",
 		"chat",

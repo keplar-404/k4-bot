@@ -1,8 +1,3 @@
-// Lets the model look at a file itself: an image, a PDF or a scan. It reads the text,
-// tables and pictures in it directly (it is multimodal), so there is no separate OCR
-// or PDF tool. eve sends the file by URL (docs: tools > Send a file by URL), so the link
-// lasts the session.
-
 import { findVisionModel } from "@repo/shared/models";
 import { resolveModel } from "@repo/shared/providers";
 import {
@@ -38,17 +33,13 @@ const tool = defineTool({
 		const file = await viewLink(ctx, input);
 		const attrs = ctx.session.auth.current?.attributes ?? {};
 		const model = resolveModel(attrs.model);
-		// A model that can't take the file gets a description from the user's vision
-		// model instead (OpenRouter: 404 "No endpoints found that support image input").
-		// PDFs: OpenRouter parses them for its own models, so only the user's own
-		// models that can't read PDFs need this.
 		if ("error" in file) return file;
 		const pdf = file.type === "application/pdf";
 		const image = file.type.startsWith("image/");
+		// Models without image/PDF input get a description from the user's vision model.
 		if (!(image && model.vision === false) && !(pdf && model.pdf === false))
 			return file;
-		// Sent inline: some vision endpoints take base64 only (OpenRouter: "No endpoints
-		// found that support image URLs").
+		// Inline base64: some vision endpoints reject image URLs.
 		const got = await fetch(file.url, { signal: AbortSignal.timeout(60_000) });
 		if (!got.ok) return { error: `Reading the file failed (${got.status}).` };
 		const dataUrl = `data:${file.type};base64,${Buffer.from(await got.arrayBuffer()).toString("base64")}`;
@@ -59,7 +50,6 @@ const tool = defineTool({
 					role: "user",
 					content: [
 						{ type: "text", text: DESCRIBE },
-						// OpenRouter docs (Multimodal > PDFs): a PDF goes as a `file` part.
 						image
 							? { type: "image_url", image_url: { url: dataUrl } }
 							: {

@@ -17,10 +17,8 @@ const bytes = new Intl.NumberFormat("en", {
 	unit: "byte",
 	unitDisplay: "narrow",
 });
-// Signed links stay the same for 5 minutes (r2.ts presignDownload) and live 10: reuse
-// each for 4, across reloads too (sessionStorage), so a reopened chat asks the backend
-// nothing and the browser shows images from its cache.
 const KEY = "k4.links";
+// Signed links are stable for 5 min (r2.ts presignDownload): reuse for 4.
 const TTL = 4 * 60_000;
 const links = new Map<string, { url: Promise<string | null>; at: number }>();
 let saved: Record<string, { url: string; at: number }> = {};
@@ -51,7 +49,6 @@ function link(key: string, inline?: boolean) {
 	return url;
 }
 
-/** A chat file: icon or thumbnail, name, type and size. Open shows it in the right panel. */
 export function FileCard({
 	file,
 	compact,
@@ -62,7 +59,6 @@ export function FileCard({
 	onDelete?: () => void;
 }) {
 	const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-	// Zip and unknown files have nothing to show.
 	const openable = !/zip|octet-stream/.test(file.type ?? "zip");
 	const image = /^image\/(?!hei)/.test(file.type ?? "");
 	const [thumb, setThumb] = useState<string | null>(null);
@@ -109,7 +105,6 @@ export function FileCard({
 						)}
 					/>
 				) : (
-					// docs: npmjs.com/package/react-file-icon (Default Styles)
 					<span className={cn("shrink-0", compact ? "w-6" : "w-8")}>
 						<FileIcon
 							extension={ext}

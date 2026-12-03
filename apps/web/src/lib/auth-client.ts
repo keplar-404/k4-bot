@@ -2,11 +2,9 @@
 
 import { createAuthClient } from "@neon/auth/next";
 
-// Talks to this app's own /api/auth proxy (see app/api/auth/[...path]).
 export const authClient = createAuthClient();
 
-// The token is a short-lived JWT: reuse it until a minute before it expires instead
-// of asking /api/auth/token on every API call. Concurrent callers share one refresh.
+// Token is reused until a minute before expiry; concurrent callers share one refresh.
 let cached: { token: string; exp: number } | undefined;
 let refreshing: Promise<string | undefined> | undefined;
 
@@ -17,16 +15,14 @@ const expiresAt = (token: string) => {
 		) as { exp?: number };
 		return typeof payload.exp === "number" ? payload.exp * 1000 : 0;
 	} catch {
-		return 0; // unreadable: don't cache it
+		return 0;
 	}
 };
 
-/** Drops the cached token (sign-out, or the backend refused it). */
 export function forgetToken() {
 	cached = undefined;
 }
 
-/** The signed-in user's token for our backend and the agent, or undefined when signed out. */
 export async function getToken() {
 	if (cached && cached.exp - 60_000 > Date.now()) return cached.token;
 	refreshing ??= (async () => {
@@ -38,8 +34,7 @@ export async function getToken() {
 			}
 		} catch {}
 		cached = undefined;
-		// The session cookie is still there but Neon Auth refused it (expired, or the
-		// user was deleted): sign in again instead of failing every request.
+		// Cookie present but Neon Auth refused it: sign in again.
 		if (window.location.pathname !== "/login") window.location.assign("/login");
 		return undefined;
 	})().finally(() => {

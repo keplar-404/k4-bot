@@ -1,7 +1,3 @@
-// Routines plug-in: "Run test". The backend makes the run's chat and record; this
-// browser starts the agent session, saves its id on the run (so the agent knows the
-// session is a routine run before it reads the first message), then sends the
-// routine's instructions. The run then works like any chat.
 import { Client } from "eve/client";
 import { api } from "@/lib/api";
 import { getToken } from "@/lib/auth-client";
@@ -23,6 +19,7 @@ export async function startTestRun(routineId: string) {
 		baseUrl: window.location.origin,
 		auth: { bearer: async () => (await getToken()) ?? "" },
 	});
+	// Save the session id on the run before the first message is sent.
 	const { session } = await client.sessions.create();
 	const saved = await api.api.routines.runs[":id"].$patch({
 		param: { id: runId },
@@ -33,7 +30,6 @@ export async function startTestRun(routineId: string) {
 	try {
 		model = localStorage.getItem("k4.model");
 	} catch {}
-	// Full mode: the run behaves as it will on schedule (drafts instead of prompts).
 	await session.send(prompt, {
 		clientContext: {
 			mode: "full",

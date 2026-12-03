@@ -1,9 +1,3 @@
-// Routines plug-in: when a routine run's first turn ends,
-// - marks the run done or failed, for the routine page's counts (a draft already set
-//   "needs_you", which stays);
-// - if it succeeded but the agent didn't save its notes, asks it once to save them, so
-//   the next run gets the steps whatever the model chose to do.
-// Only the first turn counts (endedAt still empty): follow-ups in the chat change nothing.
 import { routineRun } from "@repo/shared/routines";
 import { and, eq, isNull } from "drizzle-orm";
 import { calls } from "eve/events";

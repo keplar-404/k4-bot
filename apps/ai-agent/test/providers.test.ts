@@ -27,7 +27,6 @@ const creds = {
 	},
 };
 
-// One provider per package and kind: each adapter builds a model without the network.
 test("every adapter builds a model", async () => {
 	const seen = new Set<string>();
 	for (const p of [...catalog, { ...CUSTOM, id: "custom-x" }]) {

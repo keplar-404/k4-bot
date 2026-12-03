@@ -1,6 +1,3 @@
-// Tells the model which skills the signed-in user saved: names and descriptions only
-// (up to LISTED); the full text comes from load_skill when a task needs it. Read
-// once per turn (ctx.memo), so a skill uploaded mid-chat shows from the next message.
 import { listSkills } from "@repo/shared/skills";
 import { defineDynamic, defineInstructions } from "eve/instructions";
 import { appUserId, db } from "../lib/db";

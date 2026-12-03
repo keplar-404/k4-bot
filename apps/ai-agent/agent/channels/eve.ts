@@ -20,16 +20,10 @@ import { assertSessionOwner } from "../lib/owner";
 const MODES = ["ask", "plan", "full"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// A session's owner never changes, so one answer per session is enough. Capped:
-// when full, the oldest entry goes (insertion order), as in rate-limit.ts.
 const owners = new Map<string, string>();
 const MAX_OWNERS = 10_000;
 
-// The user who started a session. Only this agent writes agent_event (hooks/
-// persist.ts), with the session starter as user_id, and its primary key starts
-// with session_id, so one row answers it. Not `chat`: a browser could save another
-// user's session id there. Reading the session stream instead loads every stored
-// chunk: seconds on long chats.
+// Not `chat`: a browser could save another user's session id there.
 async function sessionOwner(sessionId: string): Promise<string | null> {
 	const cached = owners.get(sessionId);
 	if (cached) return cached;
@@ -49,9 +43,6 @@ async function sessionOwner(sessionId: string): Promise<string | null> {
 	return owner;
 }
 
-// Fallback while a new session has no agent_event row yet: the principal on
-// the session's first admitted delivery.
-// eve docs: route auth doesn't check who may use a session, so we do.
 async function ownerFromStream(sessionId: string): Promise<string | null> {
 	const controller = new AbortController();
 	try {
@@ -71,8 +62,7 @@ async function ownerFromStream(sessionId: string): Promise<string | null> {
 	}
 }
 
-// Browser requests carry the signed-in user's Neon Auth token (Authorization: Bearer).
-// It is checked locally against Neon's public keys, then the session must be theirs.
+// eve route auth doesn't check session ownership, so we do.
 const appSession: AuthFn<Request> = async (request) => {
 	const user = await userFromBearer(request.headers.get("authorization"));
 	if (!user) return null;
@@ -80,8 +70,6 @@ const appSession: AuthFn<Request> = async (request) => {
 	const sessionId = /\/session\/([^/?]+)/.exec(
 		new URL(request.url).pathname,
 	)?.[1];
-	// Each user has their own counter. Only POSTs (messages, approvals) count;
-	// reads and stream reconnects are free. Runs alongside the owner check.
 	const [, limited] = await Promise.all([
 		sessionId && assertSessionOwner(() => sessionOwner(sessionId), user.id),
 		request.method === "POST" &&
@@ -102,18 +90,11 @@ const appSession: AuthFn<Request> = async (request) => {
 };
 
 export default eveChannel({
-	// No vercelOidc(): the agent is self-hosted (eve docs: omit it on non-Vercel hosts).
-	// localDev() only when asked for (the terminal UI, `bun run dev:tui`). The web app
-	// always sends a token, and in `bun run dev` Next.js listens on every network
-	// address and forwards /eve from this machine, so localDev() let any device on
-	// the network read sessions with no token (eve docs: a local proxy forwards its
-	// callers as local-dev). It never runs in production either way.
+	// localDev() only on request: it let LAN devices read sessions tokenless.
 	auth: [
 		appSession,
 		...(process.env.K4_LOCAL_DEV_AUTH === "1" ? [localDev()] : []),
 	],
-	// The web app sends { model, reasoning, mode, mcp } as clientContext. Validate it and
-	// hand it to agent.ts (model, approval policy) through the turn's auth.
 	async onMessage(ctx) {
 		const auth = defaultEveAuth(ctx);
 		const sent = ctx.eve.clientContext;
@@ -134,13 +115,10 @@ export default eveChannel({
 			...rest
 		} = sent as Record<string, unknown>;
 		const zone = typeof tz === "string" && validTimezone(tz) ? tz : undefined;
-		// A new session for a chat whose old session ended or is gone: the model
-		// gets the old conversation back (eve docs: Start from prior history).
 		const history =
 			!ctx.eve.sessionId && typeof reseed === "string" && auth.principalId
 				? await chatHistory(reseed, auth.principalId)
 				: undefined;
-		// A built-in model or one of the user's own (agent.ts checks they have its key).
 		const model = resolveModel(modelId);
 		const effort = pickEffort(model, reasoning);
 		const safeMode = MODES.find((m) => m === mode) ?? "ask";
@@ -152,18 +130,13 @@ export default eveChannel({
 					model: model.id,
 					mode: safeMode,
 					vision: findVisionModel(vision).id,
-					// The image model picked in the prompt bar (media tool's default).
 					...(isImageModelId(image) ? { image } : {}),
-					// Servers picked with @ (names only; instructions/mcp.ts checks they're the user's).
 					mcp: pickedMcp(mcp),
 					...(effort ? { reasoning: effort } : {}),
-					// The time and calculate tools default to it.
 					...(zone ? { tz: zone } : {}),
-					// The chat, for its own instructions (instructions/chat.ts checks it's theirs).
 					...(typeof chatId === "string" && UUID.test(chatId)
 						? { chat: chatId }
 						: {}),
-					// Other chats' agents picked with @ (instructions/ask-chat.ts checks they're theirs).
 					...(Array.isArray(chats)
 						? {
 								chats: [...new Set(chats)]
@@ -176,9 +149,7 @@ export default eveChannel({
 						: {}),
 				},
 			},
-			// Mode stays out of the model's context: it is enforced by tools and approval.
-			// Local time rides with the message, not the instructions, so the cached
-			// prompt prefix stays the same from turn to turn.
+			// Local time rides with the message so the cached prompt prefix stays stable.
 			clientContext: JSON.stringify({
 				...rest,
 				...(zone ? { userLocalTime: localTime(new Date(), zone) } : {}),

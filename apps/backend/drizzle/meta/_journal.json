@@ -134,6 +134,13 @@
       "when": 1796120287602,
       "tag": "0018_chat_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796145779726,
+      "tag": "0019_chat_memory",
+      "breakpoints": true
     }
   ]
 }

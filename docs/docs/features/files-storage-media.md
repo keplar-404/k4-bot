@@ -15,11 +15,13 @@ All statements are from code read in full unless listed under "Verified vs unkno
 
 Three groups of capability:
 
-1. **User attachments**: paperclip/“Add photos & files” in the prompt box -> backend signs a 60 s PUT -> browser PUTs to R2 -> message text gets a `(Attached NAME, file id \`KEY\`.)` suffix plus a `file` part carrying a 7-day (see bug note) read URL.
+1. **User attachments**: paperclip/“Add photos & files” in the prompt box -> backend signs a 60 s PUT -> browser PUTs to R2 -> message text gets a `(Attached NAME, file id \`KEY\`.)` suffix plus a `file` part carrying a 7-day read URL.
 2. **Agent file tools**: `view_file` (model looks at image/PDF, with vision-model fallback), `download_file` (R2 -> computer `~/Uploads`), `share_file` (computer -> R2 -> download card), `delete_file` (R2 delete). `read_file`/`write_file`/`edit_file` are explicitly **disabled** (eve built-ins turned off; file work happens through `computer_shell` on the E2B computer).
 3. **Media generation**: `media` tool (image, edit, speech, transcribe, music) and `video` workflow tool through OpenRouter; outputs are saved on the computer in `~/Media` (never directly given to the user; `share_file` does that), with per-user daily quotas.
 
-### !! Important finding (verified by running the code locally, offline, with dummy credentials)
+### Resolved finding (kept for history)
+
+> **FIXED (re-checked 2026-12-03):** `presignDownload` now doubles the TTL only when `expiresIn * 2 <= MAX_PRESIGN_SECONDS` (7 days); a longer request is signed for `min(expiresIn, 7 days)`. 7-day links work. Covered by `packages/shared/src/r2.test.ts`. The text below describes the old code.
 
 `packages/shared/src/r2.ts` `presignDownload()` signs with `expiresIn: expiresIn * 2`. The backend's upload endpoint (`apps/backend/src/files.ts` `SESSION_SECONDS = 7*24*60*60 = 604800`) and the agent's `viewLink` (`apps/ai-agent/agent/lib/files.ts` `SESSION_SECONDS` same value) call `presignDownload(key, name, 604800)`, which asks the signer for `1,209,600` s. The installed `@smithy/signature-v4@5.7.5` (`node_modules/.bun/@smithy+signature-v4@5.7.5/.../dist-cjs/index.js` lines 176, 442-443) has `MAX_PRESIGNED_TTL = 60*60*24*7` and **rejects** with "Signature version 4 presigned URLs must have an expiration date less than one week in the future". I executed `presignDownload` locally (`bun -e`, fake `R2_*` env, no network) for several TTLs:
 
@@ -669,7 +671,7 @@ Searched the area: there is **no per-user "memory file" in R2**. The agent's mem
 | Upload (PUT) URL | 60 s (`expiresIn: 60`), size+type signed | `presignUpload` |
 | Download link (UI/default) | window 300 s, signed `X-Amz-Expires` 600 s (valid 5-10 min), `Cache-Control private, max-age=300`, same URL within a window | `presignDownload` |
 | Computer copy link | 60 s window, signed 120 s (valid 1-2 min) | `r2ToComputer` |
-| Model read link | 7 d requested -> 14 d signed -> **rejected by signer** (bug) | `SESSION_SECONDS` in backend & agent |
+| Model read link | 7 d requested -> signed 7 d (capped, not doubled) | `SESSION_SECONDS` in backend & agent |
 | Skill file link | 3600 s window, 7200 s signed (valid 1-2 h) | `read_skill_file.ts` |
 | Web link cache | 4 min (memory + sessionStorage) | `file-card.tsx` |
 | Files tab cache | 60 s | `right-panel.tsx` |

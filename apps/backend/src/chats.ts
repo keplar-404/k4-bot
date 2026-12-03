@@ -1,5 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { wipeChat } from "@repo/shared/chat-wipe";
+import { MAX_MEMORY_CHARS, memoryFacts } from "@repo/shared/memory";
 import { agentEvent, chat } from "@repo/shared/schema";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -7,23 +8,18 @@ import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
 import { db } from "./db";
 
-// Chat ids are UUIDs we made. Anything else is simply "not found" (the web app
-// then sends the user to a new chat).
 const chatId = zValidator("param", z.object({ id: z.uuid() }), (result, c) => {
 	if (!result.success) return c.json({ error: "Not found" }, 404);
 });
 
-// The chat agent's own instructions; empty clears them.
 const instructions = z.string().trim().max(4000).optional();
 
-// The eve agent is reached through the web app's /eve/v1 proxy (eve/next).
 const eveUrl = process.env.EVE_URL ?? webUrl;
 
-// Chained so Hono RPC can infer every route's types (hono.dev/docs/guides/rpc).
+// Chained so Hono RPC infers route types.
 export const chats = new Hono<Env>()
 	.use(requireUser)
-	// The list, and the Admin chat: made here on the user's first visit (one insert
-	// per user, ever; the unique index stops a second one from a parallel request).
+	// Admin chat made on first visit; unique index blocks parallel inserts.
 	.get("/", async (c) => {
 		const userId = c.get("user").id;
 		const list = () =>
@@ -76,8 +72,7 @@ export const chats = new Hono<Env>()
 			return c.json({ id: row.id }, 201);
 		},
 	)
-	// `after`: the last line this browser already has cached. Only newer events are
-	// read (Neon bills every byte sent out); an unchanged chat returns none.
+	// `after`: only events newer than the browser cache (Neon bills egress).
 	.get(
 		"/:id",
 		chatId,
@@ -96,9 +91,7 @@ export const chats = new Hono<Env>()
 					),
 				);
 			if (!row) return c.json({ error: "Not found" }, 404);
-			// The session's saved events, for eve's initialEvents (eve docs: Resume a saved
-			// session): the page shows them at once and eve only catches up after them.
-			// Token deltas aren't saved; eve rebuilds the same state without them.
+			// Token deltas aren't saved; eve rebuilds state without them.
 			const after = c.req.valid("query").after ?? -1;
 			const rows = row.eveSessionId
 				? await db
@@ -114,8 +107,7 @@ export const chats = new Hono<Env>()
 						.where(
 							and(
 								eq(agentEvent.sessionId, row.eveSessionId),
-								// PATCH lets a user set any eveSessionId on their chat: only
-								// their own events may come back.
+								// Security: PATCH accepts any eveSessionId, so filter by owner.
 								eq(agentEvent.userId, c.get("user").id),
 								gt(agentEvent.line, after),
 							),
@@ -131,8 +123,7 @@ export const chats = new Hono<Env>()
 						meta: {
 							position: { line: e.line, index: e.index },
 							at: e.createdAt.toISOString(),
-							// eve treats a line as done after an event without this, so every
-							// event but a line's last says more of its line follows.
+							// eve ends a line on an event without this flag.
 							...(rows[i + 1]?.line === e.line ? { endOfLine: false } : {}),
 						},
 					}))
@@ -140,7 +131,6 @@ export const chats = new Hono<Env>()
 			return c.json({ chat: row, events }, 200);
 		},
 	)
-	// The session id (chat.tsx), or the name and instructions (sidebar > edit).
 	.patch(
 		"/:id",
 		chatId,
@@ -151,25 +141,53 @@ export const chats = new Hono<Env>()
 					eveSessionId: z.string().min(1).max(200).optional(),
 					title: z.string().trim().min(1).max(200).optional(),
 					instructions,
+					memory: z.string().max(MAX_MEMORY_CHARS).optional(),
+					// The memory the editor started from: a save the agent made since wins.
+					memoryWas: z.string().max(MAX_MEMORY_CHARS).optional(),
 				})
-				.refine((b) => Object.values(b).some((v) => v !== undefined)),
+				.refine((b) => Object.values(b).some((v) => v !== undefined))
+				.refine(
+					(b) => (b.memory === undefined) === (b.memoryWas === undefined),
+				),
 		),
 		async (c) => {
+			const { memory, memoryWas, ...rest } = c.req.valid("json");
+			const id = c.req.valid("param").id;
+			const userId = c.get("user").id;
 			const [row] = await db
 				.update(chat)
-				.set(c.req.valid("json"))
+				.set({
+					...rest,
+					...(memory === undefined
+						? {}
+						: { memory: memoryFacts(memory).join("\n") }),
+				})
 				.where(
 					and(
-						eq(chat.id, c.req.valid("param").id),
-						eq(chat.userId, c.get("user").id),
+						eq(chat.id, id),
+						eq(chat.userId, userId),
+						memoryWas === undefined ? undefined : eq(chat.memory, memoryWas),
 					),
 				)
 				.returning({ id: chat.id });
-			if (!row) return c.json({ error: "Not found" }, 404);
-			return c.json({ id: row.id }, 200);
+			if (row) return c.json({ id: row.id }, 200);
+			if (memoryWas !== undefined) {
+				const [mine] = await db
+					.select({ id: chat.id })
+					.from(chat)
+					.where(and(eq(chat.id, id), eq(chat.userId, userId)));
+				if (mine)
+					return c.json(
+						{
+							error:
+								"The agent changed its memory meanwhile. Reopen and try again.",
+						},
+						409,
+					);
+			}
+			return c.json({ error: "Not found" }, 404);
 		},
 	)
-	// Delete a chat agent (not the Admin chat), or /clear: only its conversation.
 	.delete("/:id", chatId, async (c) => {
 		const done = await wipe(c, false);
 		if (done === "admin")
@@ -183,13 +201,9 @@ export const chats = new Hono<Env>()
 		return c.json({ ok: true }, 200);
 	});
 
-// eve docs: POST /session/:id/end retires the session. Sent as this user (their
-// token), so the agent's ownership check applies. 404/410: already gone or expired;
-// 409: already ending.
 const wipe = (c: Context<Env>, keep: boolean) =>
 	wipeChat(db, c.get("user").id, c.req.param("id") ?? "", {
 		keep,
-		// drizzle skill: multi-step writes that must succeed together go in a transaction.
 		atomic: (writes) =>
 			db.transaction(async (tx) => {
 				for (const q of writes(tx)) await q;
@@ -209,6 +223,7 @@ const wipe = (c: Context<Env>, keep: boolean) =>
 					signal: AbortSignal.timeout(10_000),
 				},
 			);
+			// 404/410: session already gone or expired; 409: already ending.
 			if (!res.ok && ![404, 409, 410].includes(res.status))
 				throw new Error(String(res.status));
 		},

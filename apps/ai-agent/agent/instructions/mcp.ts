@@ -1,8 +1,3 @@
-// The connectors the user picked with @ in the prompt bar (channels/eve.ts puts their
-// names in the turn's auth). Only names that are really this user's servers count:
-// the list comes from the browser, so it is checked against user_mcp. The model gets
-// each one's tools and inputs here and runs them with use_connector: no tool search.
-// Hidden in Plan mode, like the tool itself.
 import { listMcp, pickedMcp, toolkitTools } from "@repo/shared/mcp";
 import { defineDynamic, defineInstructions } from "eve/instructions";
 import { appUserId, db } from "../lib/db";
@@ -12,8 +7,6 @@ export default defineDynamic(async (ctx) => {
 	const userId = appUserId(ctx.session.auth.current);
 	const picked = pickedMcp(ctx.session.auth.current?.attributes.mcp);
 	if (!userId || !ctx.turn || modeOf(ctx.session) === "plan") return null;
-	// Every turn: the names, so "use wikikey" in plain words works too (use_connector
-	// without a tool lists its tools). One indexed query, memoized per turn.
 	if (!picked.length) {
 		const names = await ctx.memo(`mcp-names:${ctx.turn.id}`, async () =>
 			(await listMcp(db(), userId)).map((m) => m.name),
@@ -24,7 +17,6 @@ export default defineDynamic(async (ctx) => {
 				})
 			: null;
 	}
-	// Once a turn: the user's rows, and each picked connector's tools from Composio.
 	const servers = await ctx.memo(`mcp-picked:${ctx.turn.id}`, async () => {
 		const mine = await listMcp(db(), userId);
 		return Promise.all(

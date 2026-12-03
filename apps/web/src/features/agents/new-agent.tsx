@@ -1,7 +1,5 @@
 "use client";
 
-// Chat agents plug-in: the sidebar's New chat button. Opens a popup for the chat's
-// name and instructions, creates the chat, then opens it.
 import { PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -24,7 +22,6 @@ export function NewAgentButton() {
 	// A new key per open: the form starts empty even if the dialog stayed mounted.
 	const [opens, setOpens] = useState(0);
 
-	// Ctrl K (⌘K on Mac) opens it from anywhere.
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey)) return;

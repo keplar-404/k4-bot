@@ -1,5 +1,3 @@
-// Reads one file of a loaded skill: a range of lines of a text or code file, or an
-// image the model can look at. Only the signed-in user's own skills.
 import { resolveModel } from "@repo/shared/providers";
 import { presignDownload } from "@repo/shared/r2";
 import { SKILL_NAME } from "@repo/shared/skills";
@@ -26,7 +24,7 @@ export default defineTool({
 		if ("error" in found) return found;
 		const { skill, file } = found;
 		if (!file) return { error: "No such file." };
-		// A text-only model fails on an image part (see view_file).
+		// A text-only model fails on an image part.
 		if (
 			!isText(file.type) &&
 			resolveModel(ctx.session.auth.current?.attributes.model).vision === false

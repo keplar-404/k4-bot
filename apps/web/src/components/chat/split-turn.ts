@@ -2,13 +2,9 @@ import type { EveMessagePart, UseEveAgentReturn } from "eve/react";
 
 export type Step = Exclude<EveMessagePart, { type: "file" }>;
 
-/** Part id or call id -> the order in which it first appeared on the stream. */
 export type StartOrder = ReadonlyMap<string, number>;
 
-// eve sorts a turn's parts by when each was recorded, and a thinking block is
-// recorded when it ends: after the calls that followed it. The stream itself
-// knows the real order. A part's first delta (or a call's first input) is the
-// moment it started, and eve stores and replays those lines on reload.
+// eve records thinking when it ends; the stream knows the real order.
 export function startOrder(events: UseEveAgentReturn["events"]): StartOrder {
 	const order = new Map<string, number>();
 	for (const e of events) {
@@ -24,8 +20,7 @@ export function startOrder(events: UseEveAgentReturn["events"]): StartOrder {
 	return order;
 }
 
-// Fallback when the stream doesn't name a part (imported history): within a
-// step, thinking, then narration, then calls.
+// Fallback without stream info: thinking, narration, then calls.
 const RANK = { reasoning: 0, text: 1, tool: 2, interaction: 2 } as const;
 
 const idOf = (p: Step) =>
@@ -45,13 +40,11 @@ export function splitTurn(
 				!(p.type === "reasoning" && !p.text.trim()),
 		)
 		.map((p) => {
-			// A part without a stepIndex stays in the step of the part before it.
 			step = ("stepIndex" in p ? p.stepIndex : undefined) ?? step;
 			const id = idOf(p);
 			return { p, step, at: id === undefined ? undefined : order.get(id) };
 		});
-	// Real start order only when every part in the step has one; mixing it with
-	// the rule could order a step inconsistently.
+	// Real order only if every part has one; mixing is inconsistent.
 	const known = new Map<number, boolean>();
 	for (const r of rows)
 		known.set(r.step, (known.get(r.step) ?? true) && r.at !== undefined);
@@ -64,8 +57,7 @@ export function splitTurn(
 					: RANK[a.p.type] - RANK[b.p.type]),
 		)
 		.map((r) => r.p);
-	// Everything up to the last non-text part is steps (text in there is the
-	// agent narrating between calls). The text after it is the final reply.
+	// Text after the last non-text part is the final reply.
 	const last = visible.findLastIndex((p) => p.type !== "text");
 	return {
 		steps: visible.slice(0, last + 1),

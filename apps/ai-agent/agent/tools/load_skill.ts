@@ -1,6 +1,3 @@
-// Loads one of the user's skills: its SKILL.md (the instructions) and the list of its
-// other files, which read_skill_file and search_skill read on demand. Nothing is
-// copied to the computer.
 import { SKILL_NAME } from "@repo/shared/skills";
 import { defineTool } from "eve/tools";
 import { z } from "zod";

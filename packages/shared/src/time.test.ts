@@ -10,9 +10,7 @@ test("localTime and parseTime", () => {
 		"2026-12-25T09:00:00.000Z",
 	);
 	expect(parseTime("nope", "UTC")).toBeNull();
-	// Late evening in New York is already the next day in Dhaka.
 	const a = new Date("2026-11-28T03:00:00Z");
-	// New York DST ends Nov 1 2026: +7 days keeps 09:00 local (13:00Z → 14:00Z).
 	expect(
 		addDays(
 			new Date("2026-10-29T13:00:00Z"),

@@ -1,6 +1,5 @@
 "use client";
 
-// Chat agents plug-in: the name + instructions form, shared by New chat and Change.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -13,7 +12,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-export type AgentFields = { title: string; instructions: string };
+// memory: only when editing an existing agent.
+export type AgentFields = {
+	title: string;
+	instructions: string;
+	memory?: string;
+};
 
 export function AgentForm({
 	initial,
@@ -28,12 +32,17 @@ export function AgentForm({
 }) {
 	const [title, setTitle] = useState(initial?.title ?? "");
 	const [instructions, setInstructions] = useState(initial?.instructions ?? "");
+	const [memory, setMemory] = useState(initial?.memory);
 	const [busy, setBusy] = useState(false);
 
 	async function submit(e: React.FormEvent) {
 		e.preventDefault();
 		setBusy(true);
-		await onSubmit({ title: title.trim(), instructions: instructions.trim() });
+		await onSubmit({
+			title: title.trim(),
+			instructions: instructions.trim(),
+			...(memory === undefined ? {} : { memory }),
+		});
 		setBusy(false);
 	}
 
@@ -66,6 +75,22 @@ export function AgentForm({
 						Optional. The agent follows them in this chat.
 					</FieldDescription>
 				</Field>
+				{memory !== undefined && (
+					<Field>
+						<FieldLabel htmlFor="agent-memory">Memory</FieldLabel>
+						<Textarea
+							id="agent-memory"
+							maxLength={8000}
+							rows={5}
+							value={memory}
+							onChange={(e) => setMemory(e.target.value)}
+							placeholder="Nothing saved yet."
+						/>
+						<FieldDescription>
+							This agent's own notes, one per line. No other agent sees them.
+						</FieldDescription>
+					</Field>
+				)}
 			</FieldGroup>
 			<DialogFooter>
 				<Button type="button" variant="outline" onClick={onCancel}>

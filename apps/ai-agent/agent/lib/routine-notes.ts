@@ -1,5 +1,3 @@
-// Routines plug-in: a tool that replaces one of a routine's notes (steps, auto-OK list).
-// Only offered in routine runs.
 import { MAX_NOTES, routine } from "@repo/shared/routines";
 import { and, eq } from "drizzle-orm";
 import { defineDynamic, defineTool } from "eve/tools";

@@ -18,12 +18,6 @@ import {
 	useComputerSteps,
 } from "@/lib/chat-ui";
 
-// The user's cloud computer, live (noVNC through the backend relay: backend
-// src/computer.ts): this chat's agent desktop once its agent uses the computer, the
-// user's own desktop before that. Mounted only while the right panel is open, so a
-// closed panel makes no request and streams nothing. Watching is view-only; "Take
-// control" gives the user the mouse and keyboard (captchas, sign-ins). "Stop" pauses
-// the computer (free, everything kept); the panel or any agent resumes it.
 export function ComputerPanel() {
 	const [view, setView] = useState<{
 		url: string;
@@ -44,7 +38,6 @@ export function ComputerPanel() {
 		setPaused(false);
 		setAttempt((a) => a + 1);
 	};
-	// Already on (the agent or another tab started it): show it straight away.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: once per mount
 	useEffect(() => {
 		api.api.me.computer.status
@@ -60,23 +53,19 @@ export function ComputerPanel() {
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
 	}, [expanded]);
-	// Re-asks after the agent started: its desktop is made inside its first computer call.
 	const retries = useRef(0);
 
-	// A new chat never shows the previous chat's screen.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the chat changes
 	useEffect(() => {
 		setView(undefined);
 		retries.current = 0;
 	}, [session]);
 
-	// Again when the chat changes, or its agent starts (it may have just made its desktop).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` and `busy` are triggers
 	useEffect(() => {
 		// Paused: fetching a view would resume it. An agent starting resumes it anyway.
 		if (paused && !busy) return;
 		if (paused) setPaused(false);
-		// Already showing this chat's agent desktop: keep the stream, no new link.
 		if (view?.desktop === "agent" && view.session === session) return;
 		let live = true;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -87,13 +76,11 @@ export function ComputerPanel() {
 				if (!res.ok) throw new Error(String(res.status));
 				const next = await res.json();
 				if (!live) return;
-				// Same screen as shown: keep it, so the stream doesn't reload.
 				setView((v) =>
 					v?.desktop === next.desktop && v.session === session
 						? v
 						: { ...next, session },
 				);
-				// The agent's desktop may still be starting: ask again, 15 times at most.
 				if (
 					next.desktop === "yours" &&
 					session &&
@@ -126,8 +113,7 @@ export function ComputerPanel() {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col gap-3 p-3">
-			{/* Expanding restyles this same element (fixed, over the page) instead of moving
-			    it, so the iframe is never remounted and the stream never reconnects. */}
+			{/* Restyled, not moved: moving remounts the iframe and its stream. */}
 			<div
 				aria-hidden
 				onClick={() => setExpanded(false)}
@@ -232,8 +218,7 @@ export function ComputerPanel() {
 	);
 }
 
-// How long the computer has been on, as HH:MM:SS.
-// ponytail: wraps after 24 h; add days if computers run that long.
+// shortcut: wraps after 24 h, add days if computers run that long.
 function useUptime(startedAt: string | undefined) {
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {

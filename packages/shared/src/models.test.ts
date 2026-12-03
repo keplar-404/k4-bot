@@ -7,13 +7,11 @@ import {
 	pickMediaModel,
 } from "./models";
 
-// The allowlist is a cost/security check: the browser picks the model.
 test("unknown model falls back to the free default", () => {
 	expect(findModel("openai/some-expensive-model").id).toBe(defaultModelId);
 	expect(findModel(undefined).id).toBe(defaultModelId);
 });
 
-// eve compacts at this size; a missing or tiny value would throw history away.
 test("every model has a real context window", () => {
 	expect(findModel(defaultModelId).contextWindow).toBe(128_000);
 	expect(findModel("anthropic/claude-sonnet-5.5").contextWindow).toBe(
@@ -24,9 +22,9 @@ test("every model has a real context window", () => {
 test("effort must be one the model supports", () => {
 	const sonnet = findModel("anthropic/claude-sonnet-5.5");
 	expect(pickEffort(sonnet, "low")).toBe("low");
-	expect(pickEffort(sonnet, "max")).toBe(sonnet.defaultEffort); // not an eve value
-	expect(pickEffort(sonnet, "none")).toBe(sonnet.defaultEffort); // sonnet can't turn it off
-	expect(pickEffort(findModel(defaultModelId), "high")).toBeUndefined(); // no effort control
+	expect(pickEffort(sonnet, "max")).toBe(sonnet.defaultEffort);
+	expect(pickEffort(sonnet, "none")).toBe(sonnet.defaultEffort);
+	expect(pickEffort(findModel(defaultModelId), "high")).toBeUndefined();
 });
 
 test("media tools only use allowlisted models, the default first", () => {

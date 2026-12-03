@@ -1,6 +1,3 @@
-// Routines plug-in: lets the agent in a normal chat create a routine (the same fields as
-// the web form) and start a test run. The routine's notes (steps, auto-OK list) are only
-// written inside routine runs.
 import {
 	MAX_ROUTINES,
 	nextRun,
@@ -86,8 +83,7 @@ const tool = defineTool({
 	},
 });
 
-// Normal chats only: hidden in routine runs (a run never makes routines) and in Plan
-// mode. Same per-turn memo key as the routine-only tools, so one lookup serves all.
+// Hidden in routine runs and Plan mode; shares the routine tools' memo key.
 export default defineDynamic(async (ctx) => {
 	if (!notInPlan(tool)(ctx)) return null;
 	if (!ctx.turn) return tool;

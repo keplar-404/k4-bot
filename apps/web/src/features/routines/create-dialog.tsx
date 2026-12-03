@@ -1,6 +1,5 @@
 "use client";
 
-// Routines plug-in: the New routine popup. On Create, opens the new routine's page.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -25,7 +24,6 @@ import { api } from "@/lib/api";
 import { refreshRoutines } from "./data";
 import { type Repeat, RepeatPicker, timezone } from "./timing";
 
-// Tomorrow 09:00 local, as a datetime-local value.
 const tomorrowNine = () => {
 	const d = new Date(Date.now() + 86_400_000);
 	const p = (n: number) => String(n).padStart(2, "0");

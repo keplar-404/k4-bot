@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { presignDownload } from "./r2";
 
-// Signing is local: fake credentials are enough, nothing is sent.
 process.env.R2_ACCOUNT_ID ??= "test";
 process.env.R2_ACCESS_KEY_ID ??= "test";
 process.env.R2_SECRET_ACCESS_KEY ??= "test";

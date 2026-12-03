@@ -2,12 +2,6 @@ import { sql } from "drizzle-orm";
 import type { Db } from "./db";
 import { rateLimit } from "./schema";
 
-/**
- * Per-key fixed-window counter in the rate_limit table, shared by every instance.
- * Use the user id in the key, so one user's traffic never counts against another's.
- * Returns true when the caller is over `max` in the window. `by` adds more than one
- * (seconds of audio); `by: 0` only reads the count.
- */
 export async function overLimit(
 	db: Db,
 	key: string,
@@ -31,13 +25,10 @@ export async function overLimit(
 	return Number(row?.count) > max;
 }
 
-// In-process fixed windows for cheap, frequent calls (reads): no database write per
-// request. Each instance counts on its own, so the real limit is max × instances.
-// The map is capped: when full, the oldest entries (insertion order) are dropped.
+// Per-instance counts: the real limit is max × instances.
 const windows = new Map<string, { count: number; start: number }>();
 const MAX_KEYS = 10_000;
 
-/** Like overLimit, but counted in memory on this instance only. */
 export function overLimitInMemory(key: string, max: number, windowMs: number) {
 	const now = Date.now();
 	const w = windows.get(key);

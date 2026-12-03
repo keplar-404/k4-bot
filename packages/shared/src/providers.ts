@@ -1,21 +1,8 @@
-// Model providers the user brings their own credentials for (Settings > Model providers).
-// The providers and models are a models.dev snapshot (provider-catalog.json, made by
-// scripts/sync-providers.ts); each provider's AI SDK package is wired up in
-// apps/ai-agent/agent/lib/providers.ts. Server-side only: the catalog is too big for
-// the browser, which gets what it needs from GET /api/me/providers.
-//
-// A chosen model travels as one string, `byok:<provider>/<model id>`, beside the
-// built-in OpenRouter models of models.ts (paid by K4).
-//
-// What a user saves is split in two: `secret` (keys, the service account) is encrypted
-// at rest and only the agent decrypts it; `config` (region, project, base URL, model
-// names) is plain, so the settings page can show it.
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { type Effort, findModel, type ModelOption } from "./models";
 import catalogJson from "./provider-catalog.json";
 
-/** AI SDK packages that have an adapter (agent lib/providers.ts). The sync script checks this. */
 export const ADAPTED_NPM = [
 	"@ai-sdk/openai",
 	"@ai-sdk/anthropic",
@@ -42,13 +29,6 @@ export const EFFORTS = [
 	"xhigh",
 ] as const satisfies readonly Effort[];
 
-/**
- * How a provider is signed in to, which decides its form fields:
- * key: one API key. template: an API key plus the values its URL needs (an account id).
- * bedrock: AWS region and access keys. vertex: a Google service account JSON.
- * azure: resource name, key, and the user's deployment names. custom: any
- * OpenAI-compatible https endpoint, with the user's model names.
- */
 export type Kind =
 	| "key"
 	| "template"
@@ -62,10 +42,8 @@ export type CatalogModel = {
 	name: string;
 	contextWindow: number;
 	vision?: false;
-	/** false: the model can't read PDFs; another model reads them for it (view_file). */
 	pdf?: false;
 	efforts?: Effort[];
-	/** A base URL for this model only (models.dev model `provider.api`). */
 	api?: string;
 };
 export type CatalogProvider = {
@@ -73,11 +51,8 @@ export type CatalogProvider = {
 	name: string;
 	npm: string;
 	kind: Kind;
-	/** Base URL (models.dev `api`); `${NAME}` parts are filled from the user's `vars`. */
 	api?: string;
-	/** Template providers: the names in `api` the user fills in. */
 	vars?: string[];
-	/** Where to get a key. */
 	doc?: string;
 	models: CatalogModel[];
 };
@@ -85,7 +60,6 @@ export type Catalog = CatalogProvider[];
 
 export const catalog = catalogJson as Catalog;
 
-/** The one entry that isn't in models.dev: any OpenAI-compatible endpoint. */
 export const CUSTOM: CatalogProvider = {
 	id: "custom",
 	name: "Custom endpoint",
@@ -95,7 +69,6 @@ export const CUSTOM: CatalogProvider = {
 };
 const CUSTOM_ID = /^custom-[a-z][a-z0-9-]{1,29}$/;
 
-/** A provider by id; `custom-<name>` ids are the user's own endpoints. */
 export const findProvider = (id: unknown): CatalogProvider | undefined =>
 	typeof id === "string" && CUSTOM_ID.test(id)
 		? { ...CUSTOM, id }
@@ -106,15 +79,9 @@ const PREFIX = "byok:";
 export const modelRef = (provider: string, model: string) =>
 	`${PREFIX}${provider}/${model}`;
 
-/** Models the user names themselves (custom endpoints, Azure deployments). */
 const userNamed = (p: CatalogProvider) =>
 	p.kind === "custom" || p.kind === "azure";
 
-/**
- * The provider and model behind a `byok:` ref, or null. Catalog models must be in the
- * catalog; user-named ones only well-formed here, and checked against the user's saved
- * list by the agent.
- */
 export function parseRef(ref: unknown) {
 	if (typeof ref !== "string" || !ref.startsWith(PREFIX)) return null;
 	const rest = ref.slice(PREFIX.length);
@@ -128,7 +95,6 @@ export function parseRef(ref: unknown) {
 	return model ? { provider, model } : null;
 }
 
-// Unknown to us, so the safe choice: images and PDFs go through a model that reads them.
 const userModel = (id: string, contextWindow: number): CatalogModel => ({
 	id,
 	name: id,
@@ -137,7 +103,6 @@ const userModel = (id: string, contextWindow: number): CatalogModel => ({
 	pdf: false,
 });
 
-/** A model in the shape the picker and agent use for built-in models. */
 export const asOption = (p: CatalogProvider, m: CatalogModel): ModelOption => ({
 	id: modelRef(p.id, m.id),
 	name: m.name,
@@ -145,19 +110,16 @@ export const asOption = (p: CatalogProvider, m: CatalogModel): ModelOption => ({
 	provider: p.name,
 	via: p.name,
 	efforts: m.efforts ?? [],
-	// User-named models: the real window is in the user's config (agent.ts reads it).
 	contextWindow: m.contextWindow || 128_000,
 	...(m.vision === false ? { vision: false as const } : {}),
 	...(m.pdf === false ? { pdf: false as const } : {}),
 });
 
-/** Any model id the browser may send: a `byok:` ref, else the built-in allowlist. */
 export function resolveModel(id: unknown): ModelOption {
 	const hit = parseRef(id);
 	return hit ? asOption(hit.provider, hit.model) : findModel(id);
 }
 
-/** The models a connected provider offers, from the catalog or the user's own list. */
 export function providerModels(p: CatalogProvider, config: Config) {
 	if (!userNamed(p)) return p.models;
 	const window = Number(config.contextWindow) || 128_000;
@@ -166,12 +128,11 @@ export function providerModels(p: CatalogProvider, config: Config) {
 	);
 }
 
-// ---- The form: what each kind asks for, and checking what comes back.
+// ---- Provider form fields
 
 export type Field = {
 	name: string;
 	label: string;
-	/** secret: encrypted, never shown again. json: pasted file contents (also secret). */
 	type: "secret" | "json" | "text" | "list" | "number";
 	optional?: true;
 	placeholder?: string;
@@ -280,7 +241,6 @@ const CONTEXT: Field = {
 
 const TOKEN = /^\S{8,4000}$/;
 const MODEL_NAME = /^[\w.:@/-]{1,200}$/;
-// Each check: the value is fine, or what's wrong with it.
 const RULES: Record<string, (v: string) => string | null> = {
 	region: (v) =>
 		/^[a-z]{2}(-[a-z]+)+-\d{1,2}$/.test(v) ? null : "Not an AWS region.",
@@ -288,7 +248,6 @@ const RULES: Record<string, (v: string) => string | null> = {
 		/^[a-z][a-z0-9-]{1,39}$/.test(v) ? null : "Not a Google Cloud location.",
 	project: (v) =>
 		/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(v) ? null : "Not a project ID.",
-	// Azure docs: "It must be a single DNS label".
 	resourceName: (v) =>
 		/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(v)
 			? null
@@ -299,11 +258,9 @@ const RULES: Record<string, (v: string) => string | null> = {
 			: "Lowercase letters, digits and hyphens, starting with a letter.",
 	baseURL: baseUrlError,
 };
-// Template values go into a URL: one host label or path part, nothing that could
-// change where the request goes.
+// Template values go into a URL: one host label or path part only.
 const VAR = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 
-/** Why the agent may not call this URL, or null. Public https endpoints only. */
 export function baseUrlError(raw: string): string | null {
 	let url: URL;
 	try {
@@ -324,7 +281,6 @@ export function baseUrlError(raw: string): string | null {
 	return null;
 }
 
-/** A pasted Google service account: only its email and private key are kept. */
 function serviceAccount(raw: string) {
 	if (raw.length > 20_000) return null;
 	let j: unknown;
@@ -334,8 +290,7 @@ function serviceAccount(raw: string) {
 		return null;
 	}
 	const o = j as Record<string, unknown>;
-	// Only a service account: other Google credential files ("external_account")
-	// tell the auth library to read files, call URLs or run programs on our server.
+	// external_account files make Google auth read files or call URLs.
 	if (
 		o?.type !== "service_account" ||
 		typeof o.client_email !== "string" ||
@@ -351,7 +306,6 @@ function serviceAccount(raw: string) {
 	};
 }
 
-/** Checks a submitted form for provider `p`; returns what to save, or the problem. */
 export function checkCredentials(
 	p: CatalogProvider,
 	input: Record<string, unknown>,
@@ -411,7 +365,7 @@ export function checkCredentials(
 		return { error: "Project ID is required.", field: "project" };
 	if (p.kind === "vertex" && RULES.project(String(config.project)))
 		return { error: "Not a project ID.", field: "project" };
-	// Shown in Settings so the user knows which key is saved: never more than 4 characters.
+	// The hint shows at most the secret's last 4 characters.
 	const main = secret.apiKey ?? secret.secretAccessKey;
 	const hint = main
 		? `…${main.slice(-4)}`
@@ -419,7 +373,6 @@ export function checkCredentials(
 	return { secret, config, hint };
 }
 
-/** A provider's base URL with the user's values filled in (template providers). */
 export const fillUrl = (url: string, config: Config) =>
 	url.replace(/\$\{(\w+)\}/g, (_, k: string) => {
 		const v = String(config[k] ?? "");
@@ -427,12 +380,7 @@ export const fillUrl = (url: string, config: Config) =>
 		return v;
 	});
 
-// ---- Secrets at rest: AES-256-GCM, bound to the user and provider (as associated
-// data), so a row copied to another user or provider fails to decrypt.
-// PROVIDER_KEY_SECRET is 32 random bytes, base64 (`openssl rand -base64 32`), the same
-// in backend and agent. Losing it makes every saved key unreadable: keep it in a secret
-// manager. To rotate: move the old value to PROVIDER_KEY_SECRET_PREVIOUS, set a new one,
-// deploy, run `bun run providers:reseal` in apps/backend, then drop the previous value.
+// ---- Secrets at rest: AES-256-GCM, user+provider as associated data.
 function masterKey(name = "PROVIDER_KEY_SECRET") {
 	const key = Buffer.from(process.env[name] ?? "", "base64");
 	if (key.length !== 32) throw new Error(`${name} must be 32 bytes, base64`);
@@ -463,7 +411,7 @@ export function decryptKey(userId: string, provider: string, sealed: string) {
 	try {
 		return open(masterKey());
 	} catch (e) {
-		// Sealed before a rotation: the previous key opens it until `providers:reseal` runs.
+		// Sealed before a rotation: previous key opens it until providers:reseal.
 		if (!process.env.PROVIDER_KEY_SECRET_PREVIOUS) throw e;
 		return open(masterKey("PROVIDER_KEY_SECRET_PREVIOUS"));
 	}

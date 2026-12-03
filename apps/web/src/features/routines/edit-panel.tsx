@@ -1,7 +1,5 @@
 "use client";
 
-// Routines plug-in: the right panel's "Edit routine" tab, on a routine's page and its run chats.
-// The run page sets which routine it is (useEditRoutine) and opens the tab.
 import { ClockIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -20,13 +18,10 @@ import { closePanelTab, openPanelTab } from "@/lib/chat-ui";
 import { refreshRoutines, useRoutine } from "./data";
 import { type Repeat, RepeatPicker, timezone } from "./timing";
 
-// Which routine the open run chat belongs to (none outside run chats). `owner` is the
-// run chat that set it: when one run chat replaces another, the old one's cleanup can
-// run after the new one's setup, and must not close the new one's tab.
+// `owner` stops an old run chat's late cleanup closing the new tab.
 const useCurrentStore = create<{ id?: string; owner?: object }>(() => ({}));
 const useCurrent = () => useCurrentStore((s) => s.id);
 
-/** In a run's chat: show the Edit routine tab for this routine while mounted. */
 export function useEditRoutine(routineId: string) {
 	useEffect(() => {
 		const owner = {};
@@ -147,7 +142,6 @@ export function RoutineEditPanel() {
 	);
 }
 
-// The agent's notes: read-only here, live (the store refreshes while a run is going).
 function Note({
 	label,
 	text,
@@ -170,7 +164,6 @@ function Note({
 	);
 }
 
-/** The Start tab's card for Edit routine: only in a run's chat, styled like its others. */
 export function RoutineStartCard() {
 	if (!useCurrent()) return null;
 	return (

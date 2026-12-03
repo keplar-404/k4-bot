@@ -67,7 +67,7 @@ TypeScript (ESM) running in the eve agent runtime (Node). Drizzle ORM for the `c
 - Ownership of `fileId` is checked by key prefix (line 168), and files are scoped per user and chat.
 
 **Problems seen in the code**
-- **Line 176 / `SESSION_SECONDS` line 158**: `presignDownload` in `packages/shared/src/r2.ts` signs with `expiresIn: expiresIn * 2`, so a 7-day request becomes 14 days, past the SigV4 presigned-URL maximum of 7 days. FEATURES.md 5.14 already lists `view_file` as broken by this "14-day link bug". Every `viewLink` call is affected.
+- **FIXED (2026-12-03 check; `MAX_PRESIGN_SECONDS` cap in `r2.ts`) — old note:** **Line 176 / `SESSION_SECONDS` line 158**: `presignDownload` in `packages/shared/src/r2.ts` signs with `expiresIn: expiresIn * 2`, so a 7-day request becomes 14 days, past the SigV4 presigned-URL maximum of 7 days. FEATURES.md 5.14 already lists `view_file` as broken by this "14-day link bug". Every `viewLink` call is affected.
 - **Line 170**: if the `fileId` object does not exist, `headFile` throws instead of returning `{ error: "No such file." }`, so the tool call fails with a raw exception.
 - **Lines 150–154**: if `r2ToComputer` throws (for example `onComputer` throws or presigning fails), the temporary R2 object is never deleted. The same applies to `fromComputer` if the `UPLOAD` call throws (line 77), because the cleanup on line 84 is skipped.
 - **Lines 105–111**: `saveBytes` returns a `Failed` for a non-OK status, but a network error or the 120 s timeout throws. It also ignores `ctx.abortSignal`.

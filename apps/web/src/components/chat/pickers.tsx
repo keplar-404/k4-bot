@@ -58,8 +58,6 @@ export const defaultMode = "ask";
 
 type PickerProps = { value: string; onChange: (v: string) => void };
 
-// models.dev serves each provider's mark as a one-colour SVG (black: inverted in dark),
-// named by its provider id; the names here are display names, so map the odd ones.
 const logoSlug: Record<string, string> = {
 	"Z.ai": "zai",
 	"Z.AI": "zai",
@@ -87,16 +85,9 @@ function ProviderLogo({ provider }: { provider: string }) {
 	);
 }
 
-// "1M", "128K": the context window, as the list shows it.
 const tokens = (n: number) =>
 	n >= 1e6 ? `${Math.round(n / 1e6)}M` : `${Math.round(n / 1e3)}K`;
 
-// Tabs for where the model runs (K4's OpenRouter, then each provider the user added a
-// key for in Settings > Model providers), a search
-// line, then that gateway's models grouped by lab, one line each. The chosen model's
-// details and reasoning levels sit in the footer: clicking a model with levels
-// selects it and keeps the panel open on them; a level (or a model without levels)
-// closes it. Enter picks the first match.
 export function ModelPicker({
 	model,
 	effort,
@@ -112,7 +103,6 @@ export function ModelPicker({
 	const [query, setQuery] = useState("");
 	const own = useOwnModels();
 	const all = [...models, ...own];
-	// The user's own key for a provider we also host (OpenRouter) gets its own tab.
 	const tabOf = (x: ModelOption) =>
 		x.id.startsWith("byok:") ? `byok:${x.via}` : x.via;
 	const tabs = [...new Set(all.map(tabOf))];
@@ -121,7 +111,6 @@ export function ModelPicker({
 	const viaName = via.replace(/^byok:/, "");
 	const e = m.efforts.find((x) => x === effort) ?? m.defaultEffort;
 	const q = query.trim().toLowerCase();
-	// Closed, the list isn't drawn: skip the filter (Chat re-renders per stream event).
 	const shown = !open
 		? []
 		: all.filter(
@@ -135,7 +124,7 @@ export function ModelPicker({
 		setQuery("");
 	};
 	const choose = (id: string) => {
-		onModel(id); // resets the effort to the model's default
+		onModel(id);
 		if (!all.find((x) => x.id === id)?.efforts.length) close();
 	};
 	return (
@@ -344,7 +333,6 @@ export function ModePicker({ value, onChange }: PickerProps) {
 	);
 }
 
-// Shown only for a text-only model: which model reads images for it (view_file).
 export function VisionPicker({ value, onChange }: PickerProps) {
 	const current = visionModels.find((x) => x.id === value) ?? visionModels[0];
 	return (
@@ -381,26 +369,21 @@ export function VisionPicker({ value, onChange }: PickerProps) {
 	);
 }
 
-// OpenRouter's live list of image models (public, no key; docs: image-generation).
-// Names read "Google: Nano Banana 2 (...)": the lab, then the model.
-// `edit`: the model takes an image too (input_modalities), so it can edit one; the
-// agent's media tool checks the same list before an edit (agent/lib/media.ts).
-// The slim list (id, name, lab, edit) is kept in localStorage for a day: a page load reads
-// nothing from OpenRouter (the full list is ~56 KB). After a day it is fetched again.
 type ImageModel = { id: string; name: string; lab: string; edit: boolean };
-const IMAGE_KEY = "k4-image-models-2"; // -2: copies before `edit` are refetched
+// -2: older cached copies lack `edit`, so they are refetched.
+const IMAGE_KEY = "k4-image-models-2";
 const IMAGE_TTL = 24 * 60 * 60_000;
 let imageList: Promise<ImageModel[]> | undefined;
 const getImageModels = () => {
 	try {
-		localStorage.removeItem("k4-image-models"); // the old copy, without `edit`
+		localStorage.removeItem("k4-image-models");
 		const saved = JSON.parse(localStorage.getItem(IMAGE_KEY) ?? "null") as {
 			at: number;
 			list: ImageModel[];
 		} | null;
 		if (saved && Date.now() - saved.at < IMAGE_TTL && saved.list.length)
 			imageList ??= Promise.resolve(saved.list);
-	} catch {} // no storage: fetch every load, as before
+	} catch {}
 	imageList ??= fetch("https://openrouter.ai/api/v1/images/models")
 		.then((r) => (r.ok ? r.json() : { data: [] }))
 		.then(
@@ -436,13 +419,12 @@ const getImageModels = () => {
 			return list;
 		})
 		.catch(() => {
-			imageList = undefined; // try again next time the picker opens
+			imageList = undefined;
 			return [];
 		});
 	return imageList;
 };
 
-// The model the media tool makes images with: any of OpenRouter's image models.
 export function ImagePicker({ value, onChange }: PickerProps) {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");

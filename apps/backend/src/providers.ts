@@ -1,11 +1,4 @@
-// Model providers the user pays for with their own credentials (@repo/shared/providers).
 // Secrets go in once and never come back out: only the agent decrypts them.
-//   GET    /api/me/providers      -> every provider with its form fields, what the user
-//                                    saved (plain settings and a 4-character hint), and
-//                                    the connected providers' models (picker rows)
-//   PUT    /api/me/providers/:id  -> save (or replace) one provider's details;
-//                                    `custom-<name>` adds a custom endpoint
-//   DELETE /api/me/providers/:id  -> forget them
 import { zValidator } from "@hono/zod-validator";
 import {
 	asOption,
@@ -58,7 +51,7 @@ export const providers = new Hono<Env>()
 		const list = [
 			...catalog,
 			...own.flatMap((r) => findProvider(r.provider) ?? []),
-			CUSTOM, // the "add a custom endpoint" form
+			CUSTOM,
 		];
 		return c.json(
 			{
@@ -88,7 +81,6 @@ export const providers = new Hono<Env>()
 	.put(
 		"/:id",
 		idParam,
-		// Field values only; checkCredentials knows each provider's fields and limits.
 		zValidator(
 			"json",
 			z.object({
@@ -108,7 +100,6 @@ export const providers = new Hono<Env>()
 			const checked = checkCredentials(p, values);
 			if ("error" in checked)
 				return c.json({ error: checked.error, field: checked.field }, 400);
-			// A custom endpoint's id is its name.
 			if (p.kind === "custom" && `custom-${checked.config.name}` !== id)
 				return c.json({ error: "The name doesn't match.", field: "name" }, 400);
 			// The cap counts new providers only; replacing a saved one is always fine.

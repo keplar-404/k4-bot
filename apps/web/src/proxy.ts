@@ -1,7 +1,6 @@
 import { auth } from "@/lib/auth/server";
 
-// Neon Auth middleware: signed-out visitors go to /login. /api/auth is public by
-// default; /eve is checked by the agent itself (it needs a bearer token, not a redirect).
+// /eve is excluded: the agent checks its own bearer token.
 export default auth.middleware({
 	loginUrl: "/login",
 	publicRoutes: ["/", "/login", "/eve"],

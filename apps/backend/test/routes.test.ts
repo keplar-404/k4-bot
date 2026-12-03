@@ -1,12 +1,9 @@
-// Chat, memory and rate-limit routes against a real Postgres. Writes rows only for
-// random test users and deletes them afterwards. Skipped unless TEST_DATABASE_URL is
-// set; point it at a throwaway Neon branch, never production.
+// Skipped unless TEST_DATABASE_URL; use a throwaway Neon branch, never production.
 import { afterAll, describe, expect, test } from "bun:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 
 const dbUrl = process.env.TEST_DATABASE_URL;
 
-// A local stand-in for Neon Auth's public keys, so real signed tokens pass requireUser.
 const { publicKey, privateKey } = await generateKeyPair("EdDSA");
 const jwk = { ...(await exportJWK(publicKey)), alg: "EdDSA", kid: "test" };
 const keys = Bun.serve({
@@ -83,7 +80,6 @@ describe.skipIf(!dbUrl)("routes (TEST_DATABASE_URL)", async () => {
 			eveSessionId: `sess-${id}`,
 		});
 
-		// `after` returns only events past the browser's cached line.
 		const { agentEvent } = await import("@repo/shared/schema");
 		const ev = (line: number) => ({
 			sessionId: `sess-${id}`,
@@ -104,7 +100,6 @@ describe.skipIf(!dbUrl)("routes (TEST_DATABASE_URL)", async () => {
 		expect(await lines("?after=2")).toEqual([]);
 		expect((await as(me, `/api/chats/${id}?after=x`)).status).toBe(400);
 
-		// No eve session is running for this id; delete still removes the chat.
 		expect(
 			(await as(me, `/api/chats/${id}`, { method: "DELETE" })).status,
 		).toBe(200);
@@ -187,7 +182,6 @@ describe.skipIf(!dbUrl)("routes (TEST_DATABASE_URL)", async () => {
 		expect(await overLimit(db, key, 2, 60_000)).toBe(false);
 		expect(await overLimit(db, key, 2, 60_000)).toBe(true);
 		expect(await overLimit(db, `test:${users[1]}`, 2, 60_000)).toBe(false);
-		// `by` adds an amount (seconds of audio); `by: 0` reads without counting.
 		const amount = `by-test:${users[0]}`;
 		expect(await overLimit(db, amount, 1000, 60_000, 900)).toBe(false);
 		expect(await overLimit(db, amount, 1000, 60_000, 0)).toBe(false);

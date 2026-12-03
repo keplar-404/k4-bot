@@ -1,10 +1,5 @@
 "use client";
 
-// Helper agents (PLAN.md) in the chat: one card per `agent` call. eve docs:
-// Frontend > Show subagent progress. useEveAgent({ followAgents: true }) reads each
-// helper's own session; agentCallActivity(agent, callId) says which helper session
-// and turns a call caused. Requests the helper needs (approvals, questions) are
-// relayed to the parent, so OpenRequests answers them; nothing here duplicates them.
 import { agentCallActivity } from "eve/client";
 import type { EveMessage, EveToolPart, UseEveAgentReturn } from "eve/react";
 import { BotIcon, LoaderCircleIcon, MessageSquareTextIcon } from "lucide-react";
@@ -23,9 +18,6 @@ import {
 import { useManualOpen } from "@/lib/chat-ui";
 import { splitTurn } from "./split-turn";
 
-// Plug-in point: the chat hands its eve store to this module with one call,
-// useSubagents(agent), so the chat's markup stays untouched. A helper card deep
-// in the Steps reads it back from here.
 let source: UseEveAgentReturn | undefined;
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => {
@@ -33,7 +25,6 @@ const subscribe = (fn: () => void) => {
 	return () => listeners.delete(fn);
 };
 
-/** Call once in the chat, next to useEveAgent({ followAgents: true }). */
 export function useSubagents(agent: UseEveAgentReturn) {
 	useEffect(() => {
 		source = agent;
@@ -67,7 +58,6 @@ function statusOf(part: EveToolPart, running: boolean): Status {
 	return running ? "working" : "done";
 }
 
-/** The helper's messages for this call (or every message of its session). */
 function childMessages(
 	agent: UseEveAgentReturn | undefined,
 	callId: string,
@@ -100,7 +90,6 @@ export function SubagentRow({
 	ToolRow,
 }: {
 	part: EveToolPart;
-	/** The chat's own tool row, reused for the helper's steps. */
 	ToolRow: (p: { part: EveToolPart }) => React.ReactNode;
 }) {
 	const running = RUNNING.has(part.state);

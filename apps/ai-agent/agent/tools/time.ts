@@ -1,6 +1,3 @@
-// Time zones and date math, done exactly instead of by the model. The user's own time
-// zone (sent by the browser, or the routine's) is the default; their local time is
-// already in each message's context, so this is for other zones and for date math.
 import {
 	addDays,
 	daysBetween,
@@ -56,8 +53,7 @@ export default defineTool({
 				};
 			}
 			case "add": {
-				// Days move the wall clock (09:00 stays 09:00 across a DST change); hours and
-				// minutes are elapsed time.
+				// Days keep wall-clock time across DST; hours/minutes are elapsed.
 				const shifted = i.days ? addDays(at, i.days, tz) : at;
 				const result = new Date(
 					shifted.getTime() + ((i.hours ?? 0) * 60 + (i.minutes ?? 0)) * 60_000,

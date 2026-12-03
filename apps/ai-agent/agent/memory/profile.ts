@@ -1,5 +1,3 @@
-// eve docs, memory/custom-provider: the user's memory note (@repo/shared/memory),
-// keyed by the verified user id, so the user can also edit it in Settings > Memory.
 import {
 	MAX_MEMORY_CHARS,
 	memoryFacts,
@@ -25,8 +23,6 @@ const profileMemory = defineMemoryProvider({
 			if (!userId) return null;
 			const facts = memoryFacts(await readMemory(db(), userId));
 			return {
-				// A stable id: each turn's recall replaces the last, so edits made in
-				// Settings reach the agent on the next turn.
 				messages: [
 					{
 						id: "profile",
@@ -40,11 +36,9 @@ const profileMemory = defineMemoryProvider({
 	},
 	async tools(ctx) {
 		const userId = userOf(ctx);
-		// Plan mode only reads the web; memory is still recalled above.
 		if (!userId || modeOf(ctx.session) === "plan") return null;
 		return {
-			// The only memory write: rewrites everything, so the user approves every call (eve docs: Human
-			// in the Loop > Approvals). A tricked model can't wipe memory unseen.
+			// Rewrites all memory, so every call needs user approval.
 			update: defineTool({
 				description:
 					"Replace the whole memory note with new text, one fact per line. Use it to correct, merge or remove facts. The user must approve each call.",

@@ -19,9 +19,6 @@ type Saved = {
 	events: unknown[];
 };
 
-// A saved chat. Cached in this browser: shown at once, and the backend is asked only
-// for events after the cached ones (none for an unchanged chat), which still checks
-// that the chat exists and is this user's. Not cached: ChatSkeleton until it loads.
 export function SavedChat({ id }: { id: string }) {
 	const router = useRouter();
 	const [saved, setSaved] = useState<Saved>();
@@ -41,7 +38,7 @@ export function SavedChat({ id }: { id: string }) {
 				id,
 				cached ? lastLine(cached.events) : undefined,
 			);
-			// Missing, or another user's chat: back to a new chat, which shows a toast.
+			// Missing, or another user's chat: back to a new chat.
 			if (res.status === 404) {
 				clearChatChecks();
 				await dropCachedChat(id);
@@ -51,7 +48,6 @@ export function SavedChat({ id }: { id: string }) {
 			if (!("chat" in body)) throw new Error("Could not load the chat");
 			const sid = body.chat.eveSessionId;
 			if (cached && (!sid || cached.session.sessionId === sid)) {
-				// Same session: add the turns made since (another tab or device), if any.
 				if (body.events.length && live)
 					setSaved({
 						sessionId: sid,
@@ -59,9 +55,8 @@ export function SavedChat({ id }: { id: string }) {
 					});
 				return;
 			}
-			// No cache, or the chat moved on to a new session elsewhere.
 			let { events } = body;
-			// The cache's `after` cut the new session's events short: read them all.
+			// The cache's `after` cut the new session short: read it all.
 			if (cached) {
 				const { body: full } = await checkChat(id);
 				if (!("chat" in full)) throw new Error("Could not load the chat");

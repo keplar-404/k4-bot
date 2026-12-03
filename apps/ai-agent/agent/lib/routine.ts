@@ -1,7 +1,3 @@
-// Is this session a routine run? (Routines plug-in.) Runs started by the browser save
-// their session id before the first message; scheduled runs carry `routineRun` in their
-// auth until the hook saves it. Asked by tools, instructions and the approval gate, so
-// answers are kept for a minute per session.
 import {
 	needsUser,
 	runById,
@@ -35,8 +31,8 @@ export async function routineRunOf(session: Session): Promise<Run> {
 	const run =
 		(typeof runId === "string" ? await runById(db(), runId, userId) : null) ??
 		(await runOfSession(db(), session.id));
-	// Only the user's own run: a session id can't point at someone else's routine.
-	// Plain JSON (dates as strings): eve's ctx.memo only keeps JSON values.
+	// Only the user's own run, never someone else's routine.
+	// eve's ctx.memo only keeps JSON values.
 	const own: Run =
 		run && run.run.userId === userId ? JSON.parse(JSON.stringify(run)) : null;
 	if (seen.size >= MAX) seen.delete(seen.keys().next().value ?? "");
@@ -44,15 +40,8 @@ export async function routineRunOf(session: Session): Promise<Run> {
 	return own;
 }
 
-/** Forget a cached answer (after the run's notes change). */
 export const forgetRoutineRun = (sessionId: string) => seen.delete(sessionId);
 
-/**
- * In routine runs, app actions that send, post, merge or delete never run on their own:
- * the model is told to save a draft with request_approval. Undefined: not a routine run,
- * or nothing to block. Browser and desktop steps can't be inspected here; the routine
- * instructions cover them.
- */
 export async function routineGate(ctx: {
 	session: Session;
 	toolName: string;

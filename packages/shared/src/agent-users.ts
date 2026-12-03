@@ -1,12 +1,3 @@
-// Removes the Linux users (k4-agent.sh) of chats that no longer exist: the chat's own
-// agent and every helper it started (eve child sessions, saved as `child.opened` rows
-// in agent_event). Only the user's home goes: shared apps, /home/shared and the shared
-// logins (/home/shared/.k4/cookies.json) stay.
-// - Deleting a chat removes its users at once if the computer is on (removeChatUsers).
-//   A paused computer is never woken for this: the sweep removes them on its next start.
-// - The sweep (sweepAgentUsers, from userDesktop) removes every agent user whose session
-//   belongs to no chat. Users used in the last GRACE_MIN minutes are kept (a new chat
-//   saves its session id a moment after it starts), and so is a user running a command.
 import { sql } from "drizzle-orm";
 import { agentName, computerOn } from "./computer";
 import type { Db } from "./db";
@@ -17,9 +8,7 @@ type Desktop = import("@e2b/desktop").Sandbox;
 const GRACE_MIN = 30;
 const NAME = /^a[0-9a-f]{10}$/;
 
-// Root script. $1: grace minutes (0 = none); then the names to remove, or none to
-// consider every agent user on the computer except those listed in /tmp/k4-keep.
-// Takes k4-agent.sh's lock, so no desktop starts for a user while it goes.
+// Takes k4-agent.sh's lock, so no desktop starts mid-removal.
 const REMOVE = `set -u
 grace=$1; shift
 state=/var/lib/k4
@@ -68,7 +57,6 @@ const idsOf = (r: unknown): string[] =>
 		(x) => x.id,
 	);
 
-/** A session and every helper session under it (helpers of helpers too). */
 export async function sessionTree(db: Db, userId: string, sessionId: string) {
 	const rows = await db.execute<{ id: string }>(sql`
 		with recursive tree(id) as (
@@ -81,7 +69,7 @@ export async function sessionTree(db: Db, userId: string, sessionId: string) {
 	return idsOf(rows);
 }
 
-/** Removes these sessions' Linux users now if the computer is on; else the sweep will. */
+// Never wakes a paused computer; the sweep catches up on next start.
 export async function removeChatUsers(
 	db: Db,
 	userId: string,
@@ -98,7 +86,6 @@ export async function removeChatUsers(
 	return run(sbx, 0, sessionIds.map(agentName));
 }
 
-/** Removes agent users whose session belongs to none of the user's chats. */
 export async function sweepAgentUsers(db: Db, userId: string, sbx: Desktop) {
 	const rows = await db.execute<{ id: string }>(sql`
 		with recursive tree(id) as (
@@ -111,7 +98,6 @@ export async function sweepAgentUsers(db: Db, userId: string, sbx: Desktop) {
 	return run(sbx, GRACE_MIN, [], idsOf(rows).map(agentName));
 }
 
-// Once per process per user per hour: the sweep is one query and one command.
 const swept = new Map<string, number>();
 export function maybeSweep(db: Db, userId: string, sbx: Desktop) {
 	const now = Date.now();

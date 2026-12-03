@@ -14,9 +14,7 @@ import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
 import { db } from "./db";
 
-// Composio Platform: the Composio user is the Neon Auth user id, as in the agent's
-// connection. Docs: configuring-sessions > toolkits() / authorize().
-// Created on first use, so the app (and its tests) load without COMPOSIO_API_KEY.
+// Lazy, so the app and tests load without COMPOSIO_API_KEY.
 let client: Composio | undefined;
 export const composio = () => {
 	client ??= new Composio();
@@ -25,11 +23,11 @@ export const composio = () => {
 export const appSession = (userId: string) =>
 	composio().create(userId, { sandbox: { enable: false } });
 
-// The @ menu's apps, read from app_cache (schema.ts) instead of Composio each time.
 type CatalogApp = { slug: string; name: string; logo?: string };
 const DAY = 86_400_000;
 const APP_PAGE = 20;
-const CONNECTED_MS = 10 * 60_000; // backstop for connections made outside this app
+// Backstop for connections made outside this app.
+const CONNECTED_MS = 10 * 60_000;
 const cached = async <T>(key: string) =>
 	(await db.select().from(appCache).where(eq(appCache.key, key)))[0] as
 		| { data: T; updatedAt: Date }
@@ -46,7 +44,7 @@ export const forget = (userId: string) =>
 	db.delete(appCache).where(eq(appCache.key, `connected:${userId}`));
 const tooMany = { error: "Too many requests" } as const;
 
-// Every page of a session's toolkits (Composio allows 50 a page).
+// Composio returns at most 50 per page.
 async function allToolkits(userId: string, isConnected?: true) {
 	const session = await appSession(userId);
 	const items = [];
@@ -61,8 +59,6 @@ async function allToolkits(userId: string, isConnected?: true) {
 
 // ~1,900 apps, about 15 s from Composio: one refresh at a time for the whole server.
 let refreshing: Promise<{ data: CatalogApp[]; updatedAt: Date }> | undefined;
-// The slugs this user has connected: from app_cache, from Composio when missing,
-// stale or `fresh` (Refresh, back from connecting).
 export async function connectedSlugs(userId: string, fresh = false) {
 	const key = `connected:${userId}`;
 	const hit = fresh ? undefined : await cached<string[]>(key);
@@ -74,8 +70,6 @@ export async function connectedSlugs(userId: string, fresh = false) {
 	await store(key, data);
 	return new Set(data);
 }
-// The catalog (~1,900 apps, the same for every user) is kept in this process for
-// 10 minutes, so @ searches don't re-read the whole row from Neon each time.
 // shortcut: per instance; a refresh on another instance shows here within 10 minutes.
 const CATALOG_MEM_MS = 10 * 60_000;
 let memCatalog: { data: CatalogApp[]; updatedAt: Date; at: number } | undefined;
@@ -85,8 +79,9 @@ async function catalogFor(userId: string) {
 	const catalog = await cached<CatalogApp[]>("catalog");
 	if (!catalog) return (await refreshCatalog(userId)).data;
 	memCatalog = { ...catalog, at: Date.now() };
+	// Stale: serve it now, refresh in the background.
 	if (Date.now() - catalog.updatedAt.getTime() > DAY)
-		void refreshCatalog(userId).catch(() => {}); // stale: serve it, refresh behind
+		void refreshCatalog(userId).catch(() => {});
 	return catalog.data;
 }
 
@@ -94,8 +89,7 @@ const refreshCatalog = (userId: string) => {
 	refreshing ??= allToolkits(userId)
 		.then(async (items) => {
 			const data = items
-				// Not the integration itself, nor custom MCP toolkits: on the free plan those
-				// are shared by every user, and each user sees only their own (mcp.ts).
+				// Custom MCP toolkits are shared on the free plan; users see only theirs.
 				.filter((t) => t.slug !== "composio" && !CUSTOM.test(t.slug))
 				.map((t) => ({ slug: t.slug, name: t.name, logo: t.logo }));
 			await store("catalog", data);
@@ -123,13 +117,10 @@ const slug = zValidator(
 
 export const me = new Hono<Env>()
 	.use(requireUser)
-	// What the agent remembers about this user (Settings > Memory). `max` is the
-	// limit, so the web app doesn't keep its own copy.
 	.get("/memory", async (c) => {
 		const content = await readMemory(db, c.get("user").id);
 		return c.json({ content, max: MAX_MEMORY_CHARS }, 200);
 	})
-	// The user's edit replaces the whole note; the agent recalls it next turn.
 	.put(
 		"/memory",
 		zValidator("json", z.object({ content: z.string().max(MAX_MEMORY_CHARS) })),
@@ -141,9 +132,6 @@ export const me = new Hono<Env>()
 			);
 		},
 	)
-	// The @ menu and Settings > Connected apps, from app_cache (never Composio per
-	// keystroke): the user's connected apps, and one page of apps (`cursor` = next offset)
-	// matching `q` and `status`. `refresh` re-reads connections from Composio.
 	.get(
 		"/apps/all",
 		zValidator(
@@ -158,10 +146,8 @@ export const me = new Hono<Env>()
 		async (c) => {
 			const userId = c.get("user").id;
 			const { q, cursor = 0, refresh, status = "all" } = c.req.valid("query");
-			// Served from the DB, so 60 a minute is generous; the web app caches pages too.
 			if (overLimitInMemory(`apps-list:${userId}`, 60, 60_000))
 				return c.json(tooMany, 429);
-			// A refresh is ~1-3 s of Composio calls: a few a minute, then the cached list.
 			const fresh =
 				!!refresh && !overLimitInMemory(`apps-refresh:${userId}`, 5, 60_000);
 			const [catalog, on] = await Promise.all([
@@ -169,7 +155,6 @@ export const me = new Hono<Env>()
 				connectedSlugs(userId, fresh),
 			]);
 			const needle = q?.trim().toLowerCase();
-			// Composio's own order (most used first). No `q`: every app.
 			const found = catalog.filter(
 				(a) =>
 					(!needle ||
@@ -189,8 +174,6 @@ export const me = new Hono<Env>()
 			);
 		},
 	)
-	// One app's name, logo and connection, for the chat's connect card: from app_cache,
-	// and from Composio only for an app missing from the catalog.
 	.get("/apps/:slug", slug, async (c) => {
 		const userId = c.get("user").id;
 		const want = c.req.valid("param").slug;
@@ -224,8 +207,7 @@ export const me = new Hono<Env>()
 			200,
 		);
 	})
-	// A Composio Connect Link. Composio sends the user back to `returnTo` (a dashboard
-	// page of this app only, so the link can't redirect anywhere else).
+	// returnTo limited to dashboard pages: no open redirect.
 	.post(
 		"/apps/:slug/connect",
 		slug,
@@ -239,7 +221,8 @@ export const me = new Hono<Env>()
 			if (await othersCustom(c.get("user").id, c.req.valid("param").slug))
 				return c.json({ error: "Not found" }, 404);
 			const session = await appSession(c.get("user").id);
-			await forget(c.get("user").id); // read connections again when they're back
+			// Re-read connections when the user comes back from Composio.
+			await forget(c.get("user").id);
 			const request = await session.authorize(c.req.valid("param").slug, {
 				callbackUrl: `${webUrl}${c.req.valid("json").returnTo}`,
 			});

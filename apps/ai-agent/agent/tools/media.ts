@@ -1,7 +1,3 @@
-// Images, speech and transcripts through OpenRouter (models: @repo/shared/models
-// mediaModels, free first). Made files go straight to R2 under the chat, so the user
-// gets a download card at once and deleting the chat deletes them; download_file copies
-// one onto the computer when the agent needs it there. Quotas are counted before each call.
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { isImageModelId, pickMediaModel } from "@repo/shared/models";
 import { deleteFile } from "@repo/shared/r2";
@@ -16,7 +12,6 @@ const provider = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
 const DAILY =
 	"You reached today's limit for this kind of media. Try again tomorrow.";
 
-// The source file for edit and transcribe: attached (fileId) or on the computer (path).
 async function source(
 	ctx: Parameters<typeof viewLink>[0],
 	input: { path?: string; fileId?: string },
@@ -42,8 +37,7 @@ const LABELS = {
 	music: "Make music",
 };
 
-// Lyria through chat completions with audio output, which is streamed only
-// (OpenRouter docs: multimodal/audio > Audio Output): base64 MP3 in delta.audio.data.
+// Lyria audio output is stream-only: base64 MP3 in delta.audio.data.
 async function music(prompt: string, model: string | undefined) {
 	const res = await openrouter(
 		"chat/completions",
@@ -109,8 +103,7 @@ const tool = defineTool({
 			const imageModel = isImageModelId(picked)
 				? picked
 				: pickMediaModel("image", model).id;
-			// Before the file is read or the quota counted: a text-only model would ignore
-			// the image or fail, and the user should pick another one instead.
+			// Check before reading the file or counting the quota.
 			if (kind === "edit" && !(await canEditImages(imageModel)))
 				return {
 					error: `The image model ${imageModel} can't edit images (it takes text only). Ask the user to pick a model marked "Edits images" in the prompt bar's image picker.`,

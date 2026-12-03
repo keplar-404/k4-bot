@@ -1,7 +1,4 @@
-// Routines plug-in: data for the sidebar group and the routine page.
-// - In memory for the page's life, shared by every caller; asked again after FRESH_MS.
-// - In IndexedDB per user, so a reload shows the last copy at once. Entries carry their
-//   owner (the token's user id) and are ignored for anyone else.
+// IndexedDB entries carry their owner and are ignored for anyone else.
 // Every call fails soft: no IndexedDB just means no saved copy.
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -21,7 +18,7 @@ type PageRes = Awaited<
 >;
 export type RoutinePage = Extract<PageRes, { routine: unknown }>;
 
-// ---- IndexedDB, keyed by owner ----
+// Unverified JWT decode: fine here, it only scopes the local cache.
 async function owner() {
 	const token = await getToken();
 	try {
@@ -73,7 +70,7 @@ async function save(key: string, data: unknown) {
 	} catch {}
 }
 
-// ---- One zustand store: every screen reads the same copy, so a change shows everywhere ----
+// One store shared by every screen
 type Entry = { data?: unknown; at: number; error?: boolean };
 const useStore = create<{ entries: Record<string, Entry> }>(() => ({
 	entries: {},
@@ -91,7 +88,6 @@ const put = (key: string, patch: Partial<Entry>) =>
 	}));
 const loading = new Map<string, Promise<void>>();
 
-// A routine's fresh drafts count also updates its sidebar badge, without a request.
 function syncBadge(key: string, data: unknown) {
 	if (!key.startsWith("routine:")) return;
 	const page = data as RoutinePage;
@@ -153,7 +149,6 @@ function useEntry<T>(
 		window.addEventListener("focus", onFocus);
 		return () => window.removeEventListener("focus", onFocus);
 	}, [key]);
-	// While something is happening (a run going), ask again every few seconds.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: restart only when the rate changes
 	useEffect(() => {
 		if (!key || !every) return;
@@ -175,12 +170,8 @@ const fetchPage = (id: string) =>
 		.$get({ param: { id } })
 		.then((r) => json<RoutinePage>(r));
 
-// The sidebar list: no polling (it would keep Neon awake). Fresh on load, on tab focus
-// (at most every 30 s), after any change here, and its badges follow every routine
-// page fetch (syncBadge) at no cost.
+// Sidebar list: no polling, it would keep Neon awake.
 export const useRoutines = () => useEntry("list", fetchList);
-// A routine: every 4 s only while a run is going or just ended (its notes are saved in a
-// follow-up turn), and only while the tab is visible. Otherwise: no requests.
 const LIVE_MS = 90_000;
 export const useRoutine = (id: string | undefined) =>
 	useEntry(
@@ -197,13 +188,11 @@ export const useRoutine = (id: string | undefined) =>
 				: undefined,
 	);
 
-/** After a change: ask the backend again (list and that routine). */
 export function refreshRoutines(id?: string) {
 	void load("list", fetchList, true);
 	if (id) void load(`routine:${id}`, () => fetchPage(id), true);
 }
 
-/** A routine was deleted: drop it from the store, the sidebar and this browser's copy. */
 export function forgetRoutine(id: string) {
 	const key = `routine:${id}`;
 	useStore.setState((s) => {

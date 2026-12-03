@@ -1,5 +1,3 @@
-// Routines plug-in: in a routine run, the routine's name, the steps that worked before and
-// what may be done without asking. Read once per turn (ctx.memo). Nothing elsewhere.
 import { defineDynamic, defineInstructions } from "eve/instructions";
 import { routineRunOf } from "../lib/routine";
 

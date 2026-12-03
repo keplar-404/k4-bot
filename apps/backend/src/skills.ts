@@ -1,10 +1,4 @@
-// The user's own skills (Settings > Skills). Uploads come through here, not straight
-// to R2, so every file is checked (@repo/shared/skills checkSkill) before any is saved.
-//   GET    /api/me/skills        -> the user's skills
-//   POST   /api/me/skills        -> multipart: `files` (File) with matching `paths`
-//                                   (each file's path in the skill folder), or one
-//                                   .zip; one bad file rejects all, each problem listed
-//   DELETE /api/me/skills/:name  -> removes the skill and its files
+// Every file is checked before any is saved to R2.
 import { zValidator } from "@hono/zod-validator";
 import { deleteFiles, deletePrefix, listFiles, putFile } from "@repo/shared/r2";
 import { overLimit } from "@repo/shared/rate-limit";
@@ -30,7 +24,6 @@ const mine = (userId: string, name: string) =>
 export const skills = new Hono<Env>()
 	.use(requireUser)
 	.get("/", async (c) => {
-		// Only what the list shows: the name and a trimmed description.
 		const rows = await db
 			.select({ name: userSkill.name, description: userSkill.description })
 			.from(userSkill)
@@ -70,7 +63,6 @@ export const skills = new Hono<Env>()
 				bytes: new Uint8Array(await f.arrayBuffer()),
 			})),
 		);
-		// One .zip: unpack it (fflate, size counted while unpacking), then check as usual.
 		const input =
 			sent.length === 1 && sent[0].path.toLowerCase().endsWith(".zip")
 				? unzipSkill(sent[0].bytes)
@@ -94,9 +86,7 @@ export const skills = new Hono<Env>()
 					409,
 				);
 		}
-		// One folder per skill. A re-upload overwrites it, then drops files it no longer has.
-		// shortcut: a failed re-upload can leave the folder half new, half old; upload
-		// again to fix it. Use a staging folder if that becomes a problem.
+		// shortcut: a failed re-upload can leave the folder half old; use staging if it matters.
 		const prefix = skillPrefix(userId, checked.name);
 		try {
 			await Promise.all(

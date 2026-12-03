@@ -2,7 +2,9 @@
 
 **K4** is a personal AI assistant. Each signed-in user chats with an agent that searches the web, remembers them, works on the user's own cloud computer (section 9), acts in their apps through Composio (Gmail, Sheets, Slack, ...) or their own MCP servers, follows skills they upload, and makes images, speech, music and video. Chats, files and the agent's memory of the user are saved per user. The user picks the model, the reasoning effort and a mode (Ask, Plan: web reading only, Full).
 
-Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth (Managed Better Auth) for login, Neon Postgres, Cloudflare R2 for files, E2B for computers, and an `eve` agent on OpenRouter.
+Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth (Managed Better Auth) for login, Neon Postgres, Cloudflare R2 for files, E2B for computers, and an `eve` agent on OpenRouter (or the user's own provider keys).
+
+**Docs map.** This file is the short overview. Details per feature: `docs/docs/features/` (index `features/README.md`); architecture, DB and security: `docs/docs/architecture/`. Before a review or audit, read `docs/docs/audits/settled-findings.md` (by design or already fixed: don't re-report). The big docs can lag the code: check the code before trusting a "bug" they list.
 
 ## 1. Folder structure
 
@@ -31,7 +33,9 @@ Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth
    - `src/skills.ts` — `/api/me/skills`: list, upload (files with paths or a zip, checked by `checkSkill`; 20 uploads/hour; stored in R2 under a fresh prefix), delete.
    - `src/mcp.ts` — `/api/me/mcp`: list (with connected state), add (URL check, creates or reuses the Composio custom toolkit, returns a Composio connect link for key or sign-in), connect again, delete. Max 20 per user, 10 adds an hour.
    - `src/transcribe.ts` — `POST /api/transcribe`: voice typing via OpenRouter transcription; 1 request per 2 s per user, 60/min overall, 30 min of audio per user per day.
-   - `src/db` — Drizzle + Neon WebSocket pool over `@repo/shared/schema`. Migrations in `drizzle/` (`0000`–`0011`, `drizzle.config.ts` points at the shared schema).
+   - `src/providers.ts` — `/api/me/providers`: the user's own model-provider keys (BYOK, sealed).
+   - `src/routines.ts` — `/api/routines`: list, create, get (stats, runs, approvals), patch, delete, start a run, and approval decisions (see the routines doc).
+   - `src/db` — Drizzle + Neon WebSocket pool over `@repo/shared/schema`. Migrations in `drizzle/` (`0000`–`0019`, `drizzle.config.ts` points at the shared schema and `routines.ts`).
 3. `apps/ai-agent` — `eve` agent (`.env.example`: OpenRouter, Firecrawl, Composio, E2B, R2, `NEON_AUTH_JWKS_URL`, `DATABASE_URL`).
    - `agent/agent.ts` — dynamic OpenRouter model + reasoning per turn, with each model's real context window; Claude models get top-level `cache_control`, and `session_id` keeps a chat on one provider. Approval policy by mode (Plan: only `web_search`, `web_fetch`, `ask_question`, the skill tools and `eve__*`; Ask: approval before `computer_*`, `browser`, `app`, `share_file`, `download_file`, `delete_file`, `media`, `video` and Composio's execute tool; Full: no prompts). Budget prompt at 200K new input tokens, then 400K, 800K and so on (per chat). No Workflow world set; sessions end after 7 idle days, run data deleted (retention 0).
    - `agent/channels/eve.ts` — auth: verifies the bearer token, checks the caller owns `/session/:id` (`lib/owner.ts`; owner from one `agent_event` row, then an in-memory cache of 10,000; a brand-new session falls back to the session stream), 60 POSTs/min per user (in parallel with the owner check); validates `{ model, reasoning, mode }` from `clientContext`. A new session for an existing chat is seeded with the chat's last 50 text messages (`chatHistory`).
@@ -44,9 +48,13 @@ Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth
      - Files (`lib/files.ts`): `share_file` (computer → R2 download card), `download_file` (attachment → the computer), `delete_file` (R2), `view_file` (look at an image or PDF; text-only models get a description from a vision model, `visionModels`).
      - Media (`lib/media.ts`: OpenRouter with retries, daily quotas): `media` (image, image edit, speech, transcribe, music), `video` (workflow tool: submit, poll every 15 s up to 20 min, save). Results go to `~/Media` on the computer.
      - Skills: `find_skill`, `load_skill`, `read_skill_file`, `search_skill` (from R2; max 400 lines / 40,000 chars per read).
-     - Disabled with `disableTool()`: `agent` (no helper agents), `bash`, `read_file`, `write_file`, `edit_file` (computer tools replace them).
+     - Helpers: `agent` (eve's sub-agent tool; at most 5 at once, `lib/helpers.ts`; rules in `instructions/subagents.md`; files exchanged in `/home/shared`).
+     - Admin chat only (`lib/admin.ts`): `list_agents`, `create_agent`, `edit_agent`, `delete_agent` (`docs/docs/features/admin-chat-agents-memory.md`).
+     - Routines: `routine`, `routine_steps`, `routine_auto_ok`, `request_approval`; also `time`, `calculate`, `use_connector`.
+     - Disabled with `disableTool()`: `bash`, `read_file`, `write_file`, `edit_file` (computer tools replace them).
    - `agent/hooks/persist.ts` — copies every fact (not token deltas) into `agent_event` with its `scope` (`{}` for session-level events), page text stripped (`lib/page-text.ts`). Batched: written at once on `turn.settled`, `turn.paused`, `interaction.opened`, `session.ended` or 100 rows, otherwise within 1 s, not awaited.
    - `agent/memory/profile.ts` — custom eve memory provider: one plain-text note per user in `agent_memory`. Recalled at the start of every turn; tool `profile__update` (replaces the whole note; `always()` approval; hidden in Plan).
+   - `agent/memory/chat.ts` — per-agent memory: one note per chat in `chat.memory`, read only by that chat's sessions; tool `chat__update` (approval every time; hidden in Plan and from helpers). Delete the file to turn it off.
    - `agent/lib/` — `db.ts` (Drizzle on the Neon HTTP driver; `appUserId`), `mode.ts` (`modeOf`, `notInPlan`), `owner.ts`, `computer.ts` (`onComputer`, `oneAtATime` desktop lock), `browser.ts` (browser slots, cookie jar), `files.ts`, `media.ts`, `skills.ts`, `page-text.ts`. No raw SQL in the agent.
    - `package.json` — `dev:tui` runs `eve dev` (terminal UI) for testing only; stop `bun run dev` first so only one agent takes jobs.
 4. `packages/shared` — the modules both apps use, so each rule lives once:
@@ -81,6 +89,12 @@ Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth
 18. Your own MCP servers: Settings > Custom connectors (`user_mcp`), hosted by Composio as Custom MCP toolkits.
 19. Right panel: Computer (live view, Take control, Stop/Start, uptime, expand), Files, Terminal (root shell). The computer pauses after 5 idle minutes, with no lock screen.
 20. UI redesign (2026-11-25): chat interface and settings.
+21. Model providers + BYOK (2026-11-25): ~50 providers; the user's keys sealed in `user_provider_key` (`apps/backend/src/providers.ts`). Doc: `docs/docs/features/model-providers-byok.md`.
+22. Routines (2026-11-28): scheduled agent runs (`user_routine`, `user_routine_run`, `user_routine_approval`; once/daily/weekdays/weekly/monthly; max 10 per user). Each run is its own chat, hidden from Recent; actions wait as drafts for approval (7 days). Backend `routines.ts`, agent `channels/routines.ts` + `schedules/routines.ts`, web `features/routines/`. Doc: `docs/docs/features/routines-scheduling.md`.
+23. Helpers (sub-agents) (2026-11-28): eve's `agent` tool, max 5 at once.
+24. Chat agents (2026-11-30): every chat has a name, instructions (`chat.instructions`) and, since 2026-12-03, its own memory (`chat.memory`). `@<chat>` in the prompt asks another chat's agent through a helper (max 3). Slash commands inline, `/compact`. Doc: `docs/docs/features/chat-agent-mentions.md`.
+25. Admin chat (2026-12-01): one per user (`chat.admin`), can't be deleted; the only chat with `list/create/edit/delete_agent`. `/clear` wipes a chat's history, files and session but keeps the chat. Doc: `docs/docs/features/admin-chat-agents-memory.md`.
+26. Migrations now `0000`–`0019`.
 
 ## 3. Not done yet
 
@@ -95,7 +109,7 @@ Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth
 9. Markdown images in replies show "[Image blocked]" (Streamdown's URL allowlist).
 10. Plan mode allows `web_fetch`, `ask_question` and the skill tools besides `web_search`, and eve's own `eve__*` tools.
 11. Part order after a refresh: chats opened from saved events have no token deltas, so a thinking part can show below the calls it led to. Fix: also save each part's first `content.delta`, or order by run.
-12. Agent runs are not in Neon: `eve dev` keeps them in `apps/ai-agent/.eve/`, Vercel uses Vercel Workflow. The old Postgres world used up the 5 GB free network transfer in one day.
+12. Agent runs are not in Neon (chat history is: `agent_event`): `eve dev` keeps them in `apps/ai-agent/.eve/`, Vercel uses Vercel Workflow (`retention: 0` + 7-day idle timeout keep it to active sessions). The old Postgres world used up the 5 GB free network transfer in one day. In dev, restarting `eve dev` leaves old sessions dormant (send fails with 500); the chat reseeds a new session from Neon history on the next message.
 13. Dev snapshots: eve keeps 5 (or 30 minutes) in `.eve/dev-runtime/snapshots/`. A session mid-turn on a pruned snapshot fails for good (`ENOENT … compiled-agent-manifest.json`): start a new chat. Sessions started on another machine can't run here either.
 14. Chats saved before 2026-11-17 have no `scope`, so they open by full replay until backfilled.
 15. `eve__search` errors such as `No entries are named "googlesheets__…"` are the model guessing tool names: harmless, one extra step.

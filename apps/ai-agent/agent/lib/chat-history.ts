@@ -3,9 +3,6 @@ import { and, eq, inArray } from "drizzle-orm";
 import { type SessionStreamEvent, transcriptOf } from "eve/client";
 import { db } from "./db";
 
-// The text of a chat's current session, from our agent_event copy: only the
-// caller's own chat, and only the event types that hold text (not tool output).
-// ponytail: last 50 messages; summarize older ones if long chats lose context.
 export async function chatHistory(chatId: string, userId: string) {
 	if (chatId.length > 100) return undefined;
 	const rows = await db()
@@ -22,6 +19,8 @@ export async function chatHistory(chatId: string, userId: string) {
 			and(
 				eq(chat.id, chatId),
 				eq(chat.userId, userId),
+				// PATCH accepts any eveSessionId, so the events must be this user's too.
+				eq(agentEvent.userId, userId),
 				inArray(agentEvent.type, TEXT_EVENTS),
 			),
 		)

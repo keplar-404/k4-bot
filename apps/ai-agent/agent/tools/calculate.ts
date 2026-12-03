@@ -1,7 +1,3 @@
-// Exact math with mathjs (lib/math.ts): arithmetic, big numbers, fractions, complex
-// numbers, matrices, statistics, units and derivatives, instead of the model doing math
-// in its head. Expressions run in a locked-down mathjs, never as code.
-
 import { evaluateMath, MAX_EXPRESSION } from "@repo/shared/math";
 import { defineTool } from "eve/tools";
 import { z } from "zod";

@@ -70,17 +70,13 @@ type Tool = keyof typeof TOOLS;
 const TAB = {
 	start: { label: "Start", Icon: CompassIcon },
 	...TOOLS,
-	// Routines plug-in: only opened by a routine run's chat.
 	routine: { label: "Edit routine", Icon: ClockIcon },
 };
-// Browser only (react-doc-viewer docs: Next.js guide).
 const FileViewer = dynamic(() => import("@/components/file-viewer"), {
 	ssr: false,
 });
 
-// The right panel: tabs open on demand (Start's cards, shortcuts, +) and close with ×.
-// Inactive tabs unmount (Base UI Tabs), so the computer streams and the terminal
-// connects only while their tab is shown.
+// Inactive tabs unmount, so streams connect only while shown.
 export function RightPanel() {
 	const tabs = usePanelTabs();
 	const openFiles = useOpenFiles();
@@ -107,7 +103,6 @@ export function RightPanel() {
 							? { label: openFiles[id].name, Icon: FileIcon }
 							: TAB[id as keyof typeof TAB];
 						return (
-							// The pill is the wrapper, so × sits inside it without reserving space.
 							<span
 								key={id}
 								className="group/tab flex h-8 items-center rounded-md border border-transparent pr-1 has-data-active:border-border has-data-active:bg-muted"
@@ -188,8 +183,7 @@ export function RightPanel() {
 			</TabsContent>
 			<TabsContent
 				value="routine"
-				// The shell grows with its content: cap at the screen minus the panel header (and
-				// the phone sheet's top bar) so this tab scrolls itself.
+				// Capped to the screen so this tab scrolls itself.
 				className="max-h-[calc(100svh-7rem)] min-h-0 min-w-0 overflow-x-hidden overflow-y-auto md:max-h-[calc(100svh-4rem)]"
 			>
 				<RoutineEditPanel />
@@ -205,9 +199,6 @@ export function RightPanel() {
 
 type File = { key: string; name: string; size: number; at: string };
 
-// This chat's files in R2: the user's uploads and what the agent shared.
-// Kept for the page's life, per chat: reopening the tab shows the list at once, and R2
-// is asked again only after FRESH_MS.
 const FRESH_MS = 60_000;
 const lists = new Map<string, { files: File[]; at: number }>();
 
@@ -264,9 +255,8 @@ function Files() {
 	);
 }
 
-// xterm.js wired to the backend's terminal socket (apps/backend/src/terminal.ts).
 // Loaded in the effect: xterm needs the DOM, so it can't run on the server.
-// ponytail: size is fixed at connect; send pty resizes if users resize the panel a lot.
+// shortcut: size fixed at connect, send pty resizes if needed.
 function Terminal() {
 	const ref = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -284,7 +274,6 @@ function Terminal() {
 					import("@xterm/xterm/css/xterm.css"),
 				]);
 			if (gone) return;
-			// Colors from the theme (globals.css), so the terminal follows it.
 			const css = getComputedStyle(el);
 			term = new Xterm({
 				cursorBlink: true,

@@ -1,5 +1,3 @@
-// Cua Driver on the user's computer: desktop apps through the accessibility tree
-// (element tokens, background input), not screenshots.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { onComputer, oneAtATime } from "../lib/computer";
@@ -17,13 +15,11 @@ const tool = defineTool({
 	}),
 	label: { start: ({ tool }) => `Desktop: ${tool}` },
 	async execute({ tool, args }, ctx) {
-		// One driver session per chat: element tokens from a read stay valid for the
-		// next call, and parallel chats keep their own snapshots (Cua: sessions).
 		const input: Record<string, unknown> = {
 			session: `k4-${ctx.session.id}`,
 			...args,
 		};
-		// Text only: screenshots can't reach the model here, and the tree is the point.
+		// Text only: screenshots can't reach the model here.
 		if (tool === "get_window_state") input.include_screenshot ??= false;
 		return onComputer(ctx, oneAtATime(`cua-driver call ${tool}`), {
 			stdin: JSON.stringify(input),

@@ -1,8 +1,3 @@
-// The everyday desktop-app tool, made for small models: open an app, read its window
-// as a numbered list, click or type by number. Built on Cua Driver (the accessibility
-// tree, background input); computer_app stays for everything else. The current window
-// and snapshot live in a small file in the agent's home, so numbers stay valid across
-// calls even when another server instance runs the next one.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { onComputer, oneAtATime } from "../lib/computer";
@@ -152,7 +147,6 @@ const tool = defineTool({
 			};
 		return onComputer(
 			ctx,
-			// One Cua Driver session per chat, as computer_app uses.
 			oneAtATime(
 				`env K4_SESSION=${JSON.stringify(`k4-${ctx.session.id}`)} python3 -`,
 			),

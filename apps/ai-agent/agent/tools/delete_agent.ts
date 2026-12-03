@@ -1,7 +1,3 @@
-// Chat agents plug-in: the Admin chat's agent deletes the user's chat agents (each a
-// chat, with its conversation and files), the same as sidebar > edit > Delete. One
-// approval lists every name. Never the Admin chat itself (chat-wipe.ts refuses it).
-// Delete this file and nothing else breaks.
 import { wipeChat } from "@repo/shared/chat-wipe";
 import { overLimitInMemory } from "@repo/shared/rate-limit";
 import { chat } from "@repo/shared/schema";
@@ -41,7 +37,6 @@ const tool = defineTool({
 	async execute({ agents }, ctx) {
 		const userId = await adminUser(ctx.session.auth.current);
 		if (!userId) return { error: "Only the Admin chat can delete agents." };
-		// One count per agent, in memory (no Neon write), like create_agent.
 		if (
 			agents.some(() =>
 				overLimitInMemory(`delete-agent:${userId}`, 50, 60 * 60_000),
@@ -65,18 +60,15 @@ const tool = defineTool({
 		const skipped: string[] = [];
 		for (const a of agents) {
 			const row = rows.find((r) => r.id === a.id);
-			// The approved name must be this id's: the user never approves one name and
-			// loses another chat.
+			// The approved name must match this id.
 			if (!row || row.title.toLowerCase() !== a.name.toLowerCase()) {
 				skipped.push(a.name);
 				continue;
 			}
 			await wipeChat(db(), userId, row.id, {
 				keep: false,
-				// neon-http has no transactions: a batch runs the writes as one (drizzle docs).
+				// neon-http has no transactions; a batch runs the writes as one.
 				atomic: (writes) => httpDb().batch(writes(httpDb())),
-				// A tool can't end another session (eve/server only reads them); with its
-				// chat and events gone it just stays idle, as when the backend's end fails.
 				end: async () => {},
 			});
 			deleted.push({ id: row.id, name: row.title });

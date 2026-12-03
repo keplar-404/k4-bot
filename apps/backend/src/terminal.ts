@@ -1,7 +1,4 @@
-// A root shell on the user's own computer (right panel > Terminal): xterm.js in the
-// browser ⇄ this WebSocket ⇄ an E2B PTY (docs: sandbox/pty). Browsers can't set
-// headers on a WebSocket, so the first message carries the token (never the URL, so
-// it stays out of logs); nothing reaches the computer before it checks out.
+// Token comes in the first message, never the URL (keeps it out of logs).
 import { userFromBearer } from "@repo/shared/auth";
 import { IDLE_MS, userDesktop } from "@repo/shared/computer";
 import { overLimit } from "@repo/shared/rate-limit";
@@ -18,7 +15,6 @@ const Hello = z.object({
 	rows: z.number().int().min(5).max(200),
 });
 
-// The longest one shell lives; the user opens a new one after.
 const MAX_MS = 60 * 60_000;
 
 async function open(hello: string, ws: WSContext) {

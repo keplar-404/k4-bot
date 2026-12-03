@@ -1,13 +1,8 @@
-// The everyday browser tool, made for small models: a few plain actions on the agent's
-// own Chrome, and plain-text results with numbered elements to act on. Built on the
-// Browser Use harness (lib/browser.ts); computer_browser stays for anything else.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { runBrowser } from "../lib/browser";
 import { notInPlan } from "../lib/mode";
 
-// Page text plus every visible link, button and field, numbered. The numbers are
-// written into the page (data-k4) so click/type find the same element afterwards.
 const READ = `
 def __k4_read():
     wait_for_load()

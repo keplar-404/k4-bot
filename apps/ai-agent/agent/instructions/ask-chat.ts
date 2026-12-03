@@ -1,10 +1,3 @@
-// Ask another chat's agent: the user picked other chats with @ in the prompt bar
-// (channels/eve.ts puts their ids in the turn's auth). Each chat is read only if it
-// is this user's. The model hands the task to a helper (the built-in `agent` tool)
-// that plays that chat's agent with its instructions and recent conversation, waits
-// for its reply, and answers with it. Helpers don't see this, so they can't chain.
-// Queries run only on turns that picked a chat: one for the rows, one per chat's
-// history, memoized per turn.
 import { chat } from "@repo/shared/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { defineDynamic, defineInstructions } from "eve/instructions";
@@ -12,8 +5,8 @@ import { chatHistory } from "../lib/chat-history";
 import { appUserId, db } from "../lib/db";
 import { modeOf } from "../lib/mode";
 
-const MESSAGES = 12; // recent messages each helper gets
-const CHARS = 1500; // per message
+const MESSAGES = 12;
+const CHARS = 1500;
 
 export default defineDynamic(async (ctx) => {
 	const userId = appUserId(ctx.session.auth.current);

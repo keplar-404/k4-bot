@@ -1,10 +1,5 @@
 "use client";
 
-// The prompt bar's @ and / menus. Type @ (or press +) for tools and the user's apps;
-// type / for modes, commands and the user's skills. ↑↓ and Enter or Tab pick, Esc closes.
-// One highlight glides to the active row. A picked app becomes a chip in the bar; on
-// send, compose() turns the chips back into text ("@Gmail …"). Commands and skills
-// stay in the text where they were typed.
 import {
 	ArchiveIcon,
 	AudioLinesIcon,
@@ -44,8 +39,6 @@ type Row = {
 	app?: App;
 };
 
-// Shown with no search, so the menu opens with no loading. Composio serves every
-// app's logo at logos.composio.dev/api/<slug>.
 const COMMON: App[] = [
 	["gmail", "Gmail"],
 	["googlecalendar", "Google Calendar"],
@@ -66,9 +59,6 @@ const COMMON: App[] = [
 
 type AppsQuery = { q?: string; cursor?: number; status?: "all" | "connected" };
 type AppsPage = { connected: App[]; apps: App[]; cursor: number | null };
-// Pages of GET /api/me/apps/all, kept for this page load: the @ menu and Settings
-// share them, so typing the same search again (or reopening) asks nothing.
-// clearApps() after a connect, disconnect or Refresh.
 const pages = new Map<string, Promise<AppsPage>>();
 export const clearApps = () => pages.clear();
 export function getApps(
@@ -97,19 +87,16 @@ export function getApps(
 				return (await r.json()) as AppsPage;
 			});
 		pages.set(key, page);
-		page.catch(() => pages.delete(key)); // failed: ask again next time
+		page.catch(() => pages.delete(key));
 	}
 	return page;
 }
 
-// The user's own skills (Settings > Skills), for the / menu. Loaded once per page
-// load; clearSkills() after an upload or delete.
 type Skill = { name: string; description: string };
 let skillList: Promise<Skill[]> | undefined;
 export const clearSkills = () => {
 	skillList = undefined;
 };
-// Skill names seen this page load, so their /name gets the command highlight too.
 const skillNames = new Set<string>();
 const getSkills = () => {
 	skillList ??= api.api.me.skills
@@ -123,8 +110,6 @@ const getSkills = () => {
 	return skillList;
 };
 
-// The user's own MCP servers (Settings > Custom connectors, hosted by Composio), for the
-// @ menu. Once per page load; clearMcp() after an add or delete.
 export type McpServer = {
 	name: string;
 	host: string;
@@ -143,13 +128,11 @@ export const getMcp = () => {
 	return mcpList;
 };
 
-// The user's connected apps, for the @ menu.
 const loadConnected = () =>
 	getApps()
 		.then((p) => p.connected)
 		.catch(() => [] as App[]);
 
-// One page of apps matching `q`; the backend searches its cached list, 20 at a time.
 const searchApps = (q: string, cursor?: number) =>
 	getApps({ q, cursor }).then(({ apps, cursor: next }) => ({
 		apps,
@@ -164,9 +147,6 @@ const appIcon = (a: Pick<App, "logo">) =>
 		<BlocksIcon />
 	);
 
-// The / commands. They stay in the message as typed; the agent reads what each means
-// (agent/instructions.md). A solo one is the whole message; /compact and /clear never
-// reach the agent as text: the chat compacts or clears the session instead (chat.tsx).
 type Command = {
 	name: string;
 	desc: string;
@@ -206,19 +186,16 @@ const COMMANDS: Command[] = [
 	},
 ];
 
-/** A real / command or a skill of this user (loaded with the / menu), not any /word. */
 export const isCommand = (word: string) => {
 	const w = word.toLowerCase();
 	return COMMANDS.some((c) => c.name === w) || skillNames.has(w);
 };
 
-/** The commands written in a message, in order. */
 export const commandsIn = (text: string) =>
 	[...text.matchAll(/(?:^|\s)(\/[\w-]+)(?=\s|$)/g)]
 		.map((m) => COMMANDS.find((c) => c.name === m[1].toLowerCase()))
 		.filter((c): c is Command => !!c);
 
-/** The @word or /word being typed at the end of the draft. */
 function tokenOf(draft: string) {
 	const m = /(^|\s)([@/])([\w-]*)$/.exec(draft);
 	return m
@@ -240,16 +217,13 @@ export function usePromptMenu({
 	draft: string;
 	setDraft: (v: string) => void;
 	focus: () => void;
-	/** Opens the file picker; undefined while the chat can't take files yet. */
 	attach?: () => void;
 	setMode: (m: string) => void;
 }) {
 	const [plus, setPlus] = useState(false);
 	const [dismissed, setDismissed] = useState(false);
-	// The active row lives in MenuList: moving through it re-renders only the menu,
-	// not the whole chat (pickers included). The bar's keys reach it through nav.
 	const nav = useRef<(e: React.KeyboardEvent) => boolean>(() => false);
-	const [search, setSearch] = useState(""); // the menu's own box, when opened with +
+	const [search, setSearch] = useState("");
 	const [connected, setConnected] = useState<App[]>([]);
 	const [found, setFound] = useState<{
 		q: string;
@@ -269,13 +243,11 @@ export function usePromptMenu({
 		if (kind === "at") {
 			void loadConnected().then(setConnected);
 			void getMcp().then(setServers);
-			// The sidebar keeps this list in IndexedDB: no request.
 			void getCachedList().then((l) => setChatList(l ?? []));
 		}
 		if (kind === "slash") void getSkills().then(setSkills);
 	}, [kind]);
 
-	// Search after a short pause in typing; a newer search replaces an older one.
 	useEffect(() => {
 		if (kind !== "at" || !query) return;
 		setFound({ q: query, apps: [], cursor: null, loading: true });
@@ -290,7 +262,6 @@ export function usePromptMenu({
 		}, 200);
 		return () => clearTimeout(t);
 	}, [kind, query]);
-	// Scroll fires many times before state updates: one request per page, by ref.
 	const asked = useRef("");
 	const more = () => {
 		if (found.loading || found.cursor === null) return;
@@ -319,14 +290,12 @@ export function usePromptMenu({
 			.catch(() => setFound((f) => ({ ...f, loading: false })));
 	};
 
-	// Drop the typed token and close the menu.
 	const done = () => {
 		if (token) setDraft(draft.slice(0, token.start));
 		setPlus(false);
 		setSearch("");
 		focus();
 	};
-	// Apps add up; picking one again moves it to the end.
 	const chip = (c: Chip) => () => {
 		setChips((cs) => [...cs.filter((x) => x.key !== c.key), c]);
 		done();
@@ -350,7 +319,6 @@ export function usePromptMenu({
 		}),
 	});
 
-	// Picked servers go with the message (pickedMcp); the agent gets their tools by name.
 	const mcpRow = (m: McpServer): Row => ({
 		key: `mcp:${m.name}`,
 		name: m.name,
@@ -365,7 +333,6 @@ export function usePromptMenu({
 		}),
 	});
 
-	// Another chat's agent: the agent hands it the task and waits (instructions/ask-chat.ts).
 	const chatRow = (c: CachedListItem): Row => ({
 		key: `chat:${c.id}`,
 		name: c.title,
@@ -379,7 +346,6 @@ export function usePromptMenu({
 			text: `@${c.title} `,
 		}),
 	});
-	// Not the chat open now.
 	const chatRows = chatList
 		.filter(
 			(c) =>
@@ -389,14 +355,12 @@ export function usePromptMenu({
 		.slice(0, 5)
 		.map(chatRow);
 
-	// No search: connected apps, then the common ones. A search: the backend's pages.
 	const on = new Set(connected.map((a) => a.slug));
 	const apps = query
 		? found.q === query
 			? found.apps
 			: []
 		: [...connected, ...COMMON.filter((a) => !on.has(a.slug))];
-	// Writes a / command or skill in place of the typed token.
 	const write = (name: string) => {
 		setDraft(`${draft.slice(0, token?.start ?? draft.length)}${name} `);
 		setPlus(false);
@@ -424,8 +388,6 @@ export function usePromptMenu({
 			run: () => write("/search"),
 		},
 	];
-	// A skill stays in the text where it was typed ("… /blog-writer …"): the agent
-	// loads the skill it names (agent/instructions/skills.ts).
 	const skillRow = (k: Skill): Row => ({
 		key: `skill:${k.name}`,
 		name: `/${k.name}`,
@@ -441,9 +403,6 @@ export function usePromptMenu({
 		section: string,
 		run: () => void,
 	): Row => ({ key, name: key, desc, icon, section, run });
-	// A command stays in the text where it was typed, like a skill, so several mix:
-	// "/search cats /image a cat". A solo command (/summarize, /compact) takes the
-	// whole message: once one is in the draft, the menu offers nothing else.
 	const used = commandsIn(draft.slice(0, token?.start ?? draft.length));
 	const solo = used.some((c) => c.solo);
 	const commandRow = (c: Command): Row => ({
@@ -500,9 +459,7 @@ export function usePromptMenu({
 		focus();
 	};
 
-	/** Call first in the textarea's onKeyDown; true when the menu used the key. */
 	function onKeyDown(e: React.KeyboardEvent) {
-		// Backspace in an empty bar takes the last chip off.
 		if (
 			e.key === "Backspace" &&
 			!draft &&
@@ -521,7 +478,6 @@ export function usePromptMenu({
 		return rows.length > 0 && nav.current(e);
 	}
 
-	// The Apps search box: in @ mode it edits the @word in the bar, after + its own text.
 	const onSearch = (v: string) => {
 		if (plus || !token) setSearch(v);
 		else setDraft(`${draft.slice(0, token.start)}@${v.replace(/\s+/g, "-")}`);
@@ -535,24 +491,20 @@ export function usePromptMenu({
 			setDismissed(false);
 			setSearch("");
 			setPlus((p) => {
-				if (p) focus(); // closing: back to the bar
+				if (p) focus();
 				return !p;
 			});
 		},
-		/** Typing re-opens a menu Esc closed. */
 		onType: () => {
 			setDismissed(false);
 			setPlus(false);
 		},
 		onKeyDown,
-		/** The message text: app mentions, then what was typed. */
 		compose: (text: string) => chips.map((c) => c.text).join("") + text,
-		/** The user's MCP servers picked with @, sent with the message so the agent uses them. */
 		pickedMcp: () =>
 			chips
 				.filter((c) => c.key.startsWith("@mcp:"))
 				.map((c) => c.key.slice("@mcp:".length)),
-		/** Other chats' agents picked with @, sent with the message. */
 		pickedChats: () =>
 			chips
 				.filter((c) => c.key.startsWith("@chat:"))
@@ -596,7 +548,6 @@ export function usePromptMenu({
 									if (onKeyDown(e)) e.preventDefault();
 								}}
 								onMouseDown={(e) => e.stopPropagation()}
-								// Opened with +: type straight into the search.
 								// biome-ignore lint/a11y/noAutofocus: the menu was just opened for this
 								autoFocus={plus}
 								placeholder="Search 1,800+ apps"
@@ -639,7 +590,6 @@ function MenuList({
 }: {
 	rows: Row[];
 	nav: React.RefObject<(e: React.KeyboardEvent) => boolean>;
-	/** Changes when the list does: back to the first row. */
 	reset: string;
 	search: React.ReactNode;
 	status?: string;
@@ -650,11 +600,8 @@ function MenuList({
 	const refs = useRef<(HTMLButtonElement | null)[]>([]);
 	const list = useRef<HTMLDivElement>(null);
 	const glide = useRef<HTMLSpanElement>(null);
-	// The keyboard's row. The mouse's row is only a ref: hovering never re-renders.
 	const [active, setActive] = useState(0);
 	const hovered = useRef<number>(undefined);
-	// One highlight glides to a row: JS sets where, a CSS transform transition moves
-	// it (on the GPU, no layout per frame).
 	const glideTo = (el?: HTMLElement | null) => {
 		const g = glide.current;
 		if (!g) return;
@@ -666,13 +613,11 @@ function MenuList({
 	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: back to the first row when the list changes
 	useEffect(() => setActive(0), [reset]);
-	// After each render, so a key press sees the current rows and row.
 	useLayoutEffect(() => {
 		nav.current = (e) => {
 			const mouse = list.current?.dataset.input === "mouse";
 			const at = mouse ? (hovered.current ?? active) : active;
 			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-				// Keys take over from the row the mouse was on.
 				delete list.current?.dataset.input;
 				hovered.current = undefined;
 				setActive(
@@ -691,13 +636,11 @@ function MenuList({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-place when the rows change (apps load in)
 	useLayoutEffect(() => {
 		const el = refs.current[active];
-		// The first row: show its section heading too (scrolling to the row hid it).
 		(active === 0 ? el?.parentElement : el)?.scrollIntoView({
 			block: "nearest",
 		});
 		if (list.current?.dataset.input !== "mouse") glideTo(el);
 	}, [active, rows.length]);
-	// The last rows in view load the next page.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: onEnd is new each render
 	useEffect(() => {
 		if (active >= rows.length - 3 && rows.length > 0) onEnd();
@@ -746,15 +689,13 @@ function MenuList({
 						<button
 							type="button"
 							role="option"
-							// Not a bare <button>: globals.css dims those on hover.
 							data-slot="prompt-menu-item"
 							aria-selected={i === active}
 							ref={(el) => {
 								refs.current[i] = el;
 							}}
-							onMouseDown={(e) => e.preventDefault()} // keep the textarea focused
-							// Move, not enter: arrow keys scroll rows under a still pointer.
-							// DOM only, no state: CSS draws the highlight.
+							// Keep the textarea focused.
+							onMouseDown={(e) => e.preventDefault()}
 							onPointerMove={(e) => {
 								if (hovered.current === i) return;
 								hovered.current = i;
@@ -804,7 +745,6 @@ function MenuList({
 				aria-hidden
 				className="pointer-events-none absolute inset-x-1 top-0 rounded-md bg-accent opacity-0 transition-[transform,height,opacity] duration-[220ms,220ms,150ms] ease-[cubic-bezier(0.23,1,0.32,1)] will-change-transform"
 			/>
-			{/* Searching with no app rows yet: the Apps heading and box still show. */}
 			{search && !rows.some((r) => r.section === "Apps") && (
 				<div className={cn(rows.length > 0 && "mt-1 border-t pt-1")}>
 					<p className="px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">

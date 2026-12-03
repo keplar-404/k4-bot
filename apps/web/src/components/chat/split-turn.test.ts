@@ -21,7 +21,6 @@ const ids = (s: ReturnType<typeof splitTurn>["steps"]) =>
 	s.map((p) => (p.type === "tool" ? p.callId : "id" in p ? p.id : p.type));
 
 test("thinking moves above its step's parallel calls", () => {
-	// eve's order from the bug: three calls, then step 0's thought, then later thoughts.
 	const { steps, reply } = splitTurn([
 		tool("a", 0),
 		tool("b", 0),
@@ -37,14 +36,12 @@ test("thinking moves above its step's parallel calls", () => {
 
 test("think -> tool -> think in one step keeps the real order from the stream", () => {
 	const parts = [tool("a", 0), think("t1", 0), think("t2", 0)];
-	// Stream order: t1 started, then call a, then t2.
 	const order = new Map([
 		["t1", 0],
 		["a", 1],
 		["t2", 2],
 	]);
 	expect(ids(splitTurn(parts, order).steps)).toEqual(["t1", "a", "t2"]);
-	// Without stream info it falls back to the rule.
 	expect(ids(splitTurn(parts).steps)).toEqual(["t1", "t2", "a"]);
 });
 

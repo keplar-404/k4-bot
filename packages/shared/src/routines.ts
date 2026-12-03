@@ -1,6 +1,3 @@
-// Routines: agent runs on a schedule (or on "Run test"), each run its own chat. A plug-in
-// module: its tables live here, apart from schema.ts, and nothing else depends on them.
-// Every row is owned by one user (userId); every query filters by it.
 import { and, eq, sql } from "drizzle-orm";
 import {
 	boolean,
@@ -21,7 +18,7 @@ export const REPEATS = [
 ] as const;
 export type Repeat = (typeof REPEATS)[number];
 export const MAX_ROUTINES = 10;
-export const MAX_NOTES = 2000; // steps and the no-approval list, each
+export const MAX_NOTES = 2000;
 
 export const routine = pgTable(
 	"user_routine",
@@ -30,15 +27,11 @@ export const routine = pgTable(
 		userId: text("user_id").notNull(),
 		name: text("name").notNull(),
 		instructions: text("instructions").notNull(),
-		// The first run, as a wall-clock time in `timezone` (YYYY-MM-DDTHH:mm).
 		startAt: text("start_at").notNull(),
 		repeat: text("repeat").$type<Repeat>().notNull(),
 		timezone: text("timezone").notNull(),
-		// When the dispatcher starts it next; null once a one-time routine has run.
 		nextRunAt: timestamp("next_run_at"),
 		enabled: boolean("enabled").notNull().default(true),
-		// Written by the agent in routine runs (routine_steps, routine_auto_ok tools) and
-		// editable by the user. Notes for the next run, never rules.
 		steps: text("steps").notNull().default(""),
 		autoOk: text("auto_ok").notNull().default(""),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -56,7 +49,6 @@ export const routineRun = pgTable(
 		id: text("id").primaryKey(),
 		routineId: text("routine_id").notNull(),
 		userId: text("user_id").notNull(),
-		// The run's chat (chat.id). Hidden from Recent because it has a row here.
 		chatId: text("chat_id").notNull().unique(),
 		sessionId: text("session_id").unique(),
 		trigger: text("trigger").$type<"schedule" | "test" | "agent">().notNull(),
@@ -68,8 +60,6 @@ export const routineRun = pgTable(
 	(t) => [index("user_routine_run_routine_idx").on(t.routineId, t.startedAt)],
 );
 
-// A draft that needs the user: what they see (preview) and, for app actions, the exact
-// Composio tool + inputs that Approve runs once. kind "chat": Approve opens the run's chat.
 export type ApprovalAction = {
 	tool: string;
 	arguments: Record<string, unknown>;
@@ -100,19 +90,13 @@ export const routineApproval = pgTable(
 	(t) => [index("user_routine_approval_user_idx").on(t.userId, t.status)],
 );
 
-// Drafts older than this can't be approved: the facts behind them may have changed.
+// Stale drafts can't be approved.
 export const APPROVAL_TTL_MS = 7 * 24 * 60 * 60_000;
 
-/**
- * App actions a routine run may never do on its own: it saves a draft with
- * request_approval instead. Matched on whole words of a Composio slug
- * (GMAIL_SEND_EMAIL, SLACK_CHAT_POST_MESSAGE, GITHUB_MERGE_A_PULL_REQUEST).
- */
 const NEEDS_USER =
 	/(^|_)(SEND|REPLY|FORWARD|POST|PUBLISH|SHARE|INVITE|MERGE|DELETE|REMOVE|TRASH|TRANSFER|PAY|CHARGE|REFUND|TWEET|RETWEET|COMMENT|REVIEW|APPROVE|CLOSE|ARCHIVE|BAN|KICK)(_|$)/;
 export const needsUser = (slug: string) => NEEDS_USER.test(slug.toUpperCase());
 
-/** Every Composio tool slug inside a tool call's input (multi-execute or use_connector). */
 export function slugsIn(input: unknown): string[] {
 	if (!input || typeof input !== "object") return [];
 	const i = input as { tools?: unknown; tool?: unknown };
@@ -125,9 +109,8 @@ export function slugsIn(input: unknown): string[] {
 	return out;
 }
 
-// ---- Time: a wall-clock time in an IANA timezone, without a date library ----
+// ---- Time
 
-/** Minutes the timezone is ahead of UTC at `at`. */
 function offsetMinutes(at: Date, timeZone: string) {
 	const p = Object.fromEntries(
 		new Intl.DateTimeFormat("en-US", {
@@ -154,7 +137,6 @@ function offsetMinutes(at: Date, timeZone: string) {
 	return Math.round((asUtc - at.getTime()) / 60_000);
 }
 
-/** The instant a wall-clock time happens in `timeZone`. */
 export function zonedTime(
 	y: number,
 	m: number,
@@ -165,7 +147,7 @@ export function zonedTime(
 ) {
 	const guess = Date.UTC(y, m - 1, d, h, min);
 	const first = guess - offsetMinutes(new Date(guess), timeZone) * 60_000;
-	// Again with the offset at the result, for days that change offset (DST).
+	// Again at the result offset, for DST days.
 	return new Date(guess - offsetMinutes(new Date(first), timeZone) * 60_000);
 }
 
@@ -181,7 +163,6 @@ export const validTimezone = (tz: string) => {
 const START = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 export const validStart = (s: string) => START.test(s);
 
-/** The first run strictly after `after`, or null (a one-time routine that already ran). */
 export function nextRun(
 	r: { startAt: string; repeat: Repeat; timezone: string },
 	after: Date,
@@ -195,7 +176,6 @@ export function nextRun(
 	if (r.repeat === "once") return first > after ? first : null;
 	const startDay = Date.UTC(y, mo - 1, d);
 	const startWeekday = new Date(startDay).getUTCDay();
-	// Walk local calendar days from the start (or about today) until one matches.
 	const today = Math.max(
 		startDay,
 		Date.UTC(after.getUTCFullYear(), after.getUTCMonth(), after.getUTCDate()) -
@@ -216,9 +196,8 @@ export function nextRun(
 	return null;
 }
 
-// ---- Queries shared by the backend and the agent ----
+// ---- Queries
 
-/** The routine run a session belongs to, with its routine, or null. */
 export async function runOfSession(db: Db, sessionId: string) {
 	const [row] = await db
 		.select({ run: routineRun, routine })
@@ -229,7 +208,6 @@ export async function runOfSession(db: Db, sessionId: string) {
 	return row ?? null;
 }
 
-/** Same, by run id, for sessions whose id isn't saved yet (scheduled runs). */
 export async function runById(db: Db, runId: string, userId: string) {
 	const [row] = await db
 		.select({ run: routineRun, routine })
@@ -240,10 +218,6 @@ export async function runById(db: Db, runId: string, userId: string) {
 	return row ?? null;
 }
 
-/**
- * Starts a run's records: its chat (as any chat) and its run row. Returns what the
- * caller sends to the agent. Both rows in one statement, so neither exists alone.
- */
 export async function createRun(
 	db: Db,
 	r: { id: string; userId: string; name: string; instructions: string },

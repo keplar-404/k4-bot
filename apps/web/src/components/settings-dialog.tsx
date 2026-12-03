@@ -52,8 +52,7 @@ import { changeProviders, getProviders, type Provider } from "@/lib/providers";
 
 type User = { name: string; email: string; image?: string | null };
 
-// Left: grouped sections and a filter. Right: the open section, as rows of label and
-// control. Add a section to GROUPS and a case below.
+// Add a section to GROUPS and a case below.
 const GROUPS = [
 	{
 		label: "You",
@@ -82,7 +81,6 @@ export function SettingsDialog({
 	onLogOut,
 	start = "account",
 }: {
-	/** The section shown when it opens. */
 	start?: Section;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
@@ -90,7 +88,6 @@ export function SettingsDialog({
 	onLogOut: () => void;
 }) {
 	const [section, setSection] = useState<Section>(start);
-	// Each opening starts on the section it was opened for.
 	useEffect(() => {
 		if (open) setSection(start);
 	}, [open, start]);
@@ -155,7 +152,6 @@ export function SettingsDialog({
 	);
 }
 
-// A section's title, its description and (right) its main action.
 function SectionHead({
 	title,
 	children,
@@ -178,7 +174,6 @@ function SectionHead({
 	);
 }
 
-// Rows of label (left) and value or control (right), in one bordered card.
 function Rows({ children }: { children: React.ReactNode }) {
 	return (
 		<div className="divide-y rounded-xl border bg-card text-card-foreground">
@@ -264,7 +259,6 @@ const THEMES = [
 	{ id: "system", label: "System", icon: MonitorIcon },
 ] as const;
 
-// Each choice shows a small picture of the app in that theme.
 function AppearanceSettings() {
 	const { theme = "system", setTheme } = useTheme();
 	return (
@@ -334,18 +328,15 @@ function AppearanceSettings() {
 	);
 }
 
-// What the agent remembers about the user (agent_memory in Neon). Read-only
-// until Edit; Save replaces it, and the agent uses the new text from its next turn.
 function MemorySettings() {
 	const [saved, setSaved] = useState<string>();
 	const [draft, setDraft] = useState("");
 	const [editing, setEditing] = useState(false);
 	const [saving, setSaving] = useState(false);
-	// The limit comes from the backend, the one place it is defined.
 	const [max, setMax] = useState<number>();
 	const agentBusy = useMemoryBusy();
 
-	// Loads again when the agent finishes a memory change, so Save starts from its result.
+	// Reload after the agent changes memory, so Save starts from it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reload only when the agent finishes, not on every edit toggle
 	useEffect(() => {
 		if (agentBusy) return;
@@ -452,9 +443,6 @@ const STATUSES: { id: Status; label: string }[] = [
 	{ id: "connected", label: "Connected" },
 ];
 
-// The user's apps, the same ones the assistant uses in chat. Search and filter run
-// on the backend's cached list (GET /api/me/apps/all), 20 at a time, never on Composio.
-// Connecting goes to Composio's page and back here; Refresh re-reads connections.
 function AppsSettings() {
 	const [q, setQ] = useState("");
 	const [status, setStatus] = useState<Status>("all");
@@ -462,7 +450,6 @@ function AppsSettings() {
 	const [connected, setConnected] = useState<number>();
 	const [cursor, setCursor] = useState<number | null>(null);
 	const [busy, setBusy] = useState<string>();
-	// A newer list replaces an older one still loading.
 	const latest = useRef(0);
 
 	async function load(next?: number, refresh = false) {
@@ -495,7 +482,6 @@ function AppsSettings() {
 		setBusy(undefined);
 		const url = res?.ok ? (await res.json()).url : null;
 		if (!url) return toast.error("Could not start connecting.");
-		// Same tab: Composio sends the user back to this page when done.
 		window.location.href = url;
 	}
 
@@ -511,7 +497,7 @@ function AppsSettings() {
 					? "Too many changes. Try again in a minute."
 					: "Could not disconnect.",
 			);
-		clearApps(); // the cached pages still show it connected
+		clearApps();
 		setConnected((n) => (n ? n - 1 : n));
 		setApps((a) =>
 			status === "connected"
@@ -656,9 +642,6 @@ function AppsSettings() {
 type Skill = { name: string; description: string };
 type Problem = { file: string; issue: string };
 
-// The user's own skills (backend /api/me/skills): each one's name and a trimmed
-// description. The assistant loads a skill when a task needs it. An upload is one
-// .zip or a skill's files, with a SKILL.md; the backend checks every file and saves nothing if one fails.
 function SkillsSettings() {
 	const [skills, setSkills] = useState<Skill[]>();
 	const [problems, setProblems] = useState<Problem[]>([]);
@@ -681,7 +664,7 @@ function SkillsSettings() {
 		}
 		setBusy("upload");
 		setProblems([]);
-		// FormData, so plain fetch: the typed client sends JSON bodies.
+		// FormData: the typed client only sends JSON.
 		const res = await fetch(`${API_URL}/api/me/skills`, {
 			method: "POST",
 			headers: { authorization: `Bearer ${(await getToken()) ?? ""}` },
@@ -699,7 +682,7 @@ function SkillsSettings() {
 					? "The skill is over 10 MB."
 					: (body?.error ?? "Upload failed."),
 			);
-		clearSkills(); // the / menu lists it from the next message
+		clearSkills();
 		setSkills((s) => [
 			body as Skill,
 			...(s ?? []).filter((x) => x.name !== body.name),
@@ -722,7 +705,7 @@ function SkillsSettings() {
 
 	const reset = (e: React.ChangeEvent<HTMLInputElement>) => {
 		void upload(e.target.files);
-		e.target.value = ""; // the same folder can be picked again
+		e.target.value = "";
 	};
 	return (
 		<>
@@ -808,9 +791,6 @@ function SkillsSettings() {
 	);
 }
 
-// MCP servers Composio's catalog doesn't have, hosted by Composio (Custom MCP). Keys and
-// sign-ins happen on Composio's connect page, never in K4: like Connected apps, the
-// page leaves for Composio and comes back here.
 const AUTHS = [
 	{ id: "none", label: "No sign-in" },
 	{ id: "key", label: "API key" },
@@ -827,7 +807,7 @@ function McpSettings() {
 	}>({ name: "", url: "", auth: "none", header: "Authorization" });
 	const [busy, setBusy] = useState<string>();
 	useEffect(() => {
-		clearMcp(); // back from Composio's page: read connections again
+		clearMcp();
 		void getMcp().then(setServers);
 	}, []);
 	const set =
@@ -857,7 +837,6 @@ function McpSettings() {
 			| { server: McpServer; connectUrl: string | null; reused: boolean }
 			| { error?: unknown; fields?: unknown };
 		if (!res?.ok || !("server" in body)) {
-			// A bad field comes back as { error, fields }; our own checks as { error }.
 			const { error, fields } = body as { error?: unknown; fields?: unknown };
 			return toast.error(
 				Array.isArray(fields) && fields.includes("name")
@@ -874,7 +853,6 @@ function McpSettings() {
 			toast.info(
 				`This server was already set up with “${AUTHS.find((a) => a.id === body.server.auth)?.label}”, so it uses that.`,
 			);
-		// A key or sign-in: on to Composio's page, which comes back here.
 		if (body.connectUrl) window.location.href = body.connectUrl;
 		else
 			toast.success(
@@ -965,8 +943,7 @@ function McpSettings() {
 							You&apos;ll paste your API key on Composio&apos;s secure page
 							next.
 						</p>
-						{/* Most servers read the key as "Authorization: Bearer <key>" (the MCP
-						    standard); the few that don't say which header in their docs. */}
+						{/* Most servers read the key as an Authorization Bearer header. */}
 						<details>
 							<summary className="cursor-pointer select-none">
 								Advanced: the server&apos;s docs name a different header
@@ -1052,11 +1029,7 @@ function McpSettings() {
 	);
 }
 
-// AI providers the user pays for with their own credentials. Each provider's form comes
-// from the backend (fields per kind: key, AWS keys, a Google service account JSON, a
-// custom https endpoint…). Secrets are sent once over the app's HTTPS connection, stored
-// encrypted, and never come back: an edit asks for them again. Connected providers'
-// models appear as tabs in the chat's model picker.
+// AI providers section: secrets are never sent back.
 function ProvidersSettings() {
 	const [list, setList] = useState<Provider[]>();
 	const [q, setQ] = useState("");
@@ -1080,7 +1053,6 @@ function ProvidersSettings() {
 	const term = q.trim().toLowerCase();
 	const shown = list
 		?.filter((p) => p.name.toLowerCase().includes(term))
-		// Saved first, then the catalog's order; the "add a custom endpoint" row last.
 		.sort(
 			(a, b) =>
 				Number(!!b.saved) - Number(!!a.saved) ||
@@ -1196,8 +1168,6 @@ function ProvidersSettings() {
 	);
 }
 
-// One provider's form. Plain settings start from what's saved; secrets always start
-// empty and live only in this form's state until sent.
 function ProviderForm({
 	provider: p,
 	onClose,
@@ -1221,7 +1191,6 @@ function ProviderForm({
 		setValues((x) => ({ ...x, [name]: v }));
 
 	async function save() {
-		// A custom endpoint is stored under its name.
 		const id = p.id === "custom" ? `custom-${values.name?.trim() ?? ""}` : p.id;
 		setSaving(true);
 		const res = await api.api.me.providers[":id"]
@@ -1229,7 +1198,8 @@ function ProviderForm({
 			.catch(() => undefined);
 		setSaving(false);
 		if (res?.ok) {
-			setValues({}); // drop the secrets from memory
+			// Drop the secrets from memory.
+			setValues({});
 			toast.success(`${p.name} saved. Its models are in the model picker.`);
 			return onSaved();
 		}

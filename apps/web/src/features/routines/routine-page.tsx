@@ -1,6 +1,5 @@
 "use client";
 
-// Routines plug-in: one routine's page. Counts, drafts that need the user, run history.
 import { CopyIcon, PlayIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -66,7 +65,6 @@ const when = (d: string | Date) =>
 export function RoutinePage({ id }: { id: string }) {
 	const router = useRouter();
 	const { data, error } = useRoutine(id);
-	// The Edit routine tab belongs to the routine: here and in each of its run chats.
 	useEditRoutine(id);
 	const [review, setReview] = useState<Approval>();
 	const [busy, setBusy] = useState<string>();
@@ -128,7 +126,6 @@ export function RoutinePage({ id }: { id: string }) {
 		setBusy(undefined);
 		if (!res?.ok) return toast.error("Could not delete the routine.");
 		const { chatIds } = (await res.json()) as { chatIds: string[] };
-		// Its run chats are gone too: drop this browser's copies of them.
 		for (const c of chatIds) {
 			void dropCachedChat(c);
 			forgetChatCheck(c);

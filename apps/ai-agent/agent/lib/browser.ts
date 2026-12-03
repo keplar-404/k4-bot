@@ -1,16 +1,8 @@
-// Shared plumbing for the browser tools: every script runs through the Browser Use
-// harness on the agent's own Chrome (k4-agent.sh), wrapped so that
-// - parallel calls each get their own harness daemon and tab (a free "slot"),
-// - logins are shared: the agent's Chrome loads the shared cookie jar before the
-//   script and merges its cookies back after (newest wins, under a file lock),
-// - the tab the agent worked in is shown, because the user watches this Chrome live.
 import { onComputer } from "./computer";
 
 type Ctx = Parameters<typeof onComputer>[0] & { abortSignal: AbortSignal };
 
-// Up to 4 parallel calls per agent. A slot is a lock directory holding its owner's pid,
-// so a crashed call's slot is reclaimed; it is removed when the call ends. (A flock on
-// an open fd would leak into the harness's background daemon and never be released.)
+// Slot = lock dir with owner pid; flock would leak into the daemon.
 const SLOT = `for i in 1 2 3 4; do
   L=/tmp/k4-bu-$USER-$i
   if mkdir "$L" 2>/dev/null || { p=$(cat "$L/pid" 2>/dev/null); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && rm -rf "$L" && mkdir "$L"; }; then
@@ -86,7 +78,6 @@ finally:
         pass
 `;
 
-/** Runs harness Python on the agent's Chrome (see the file comment). */
 export const runBrowser = (ctx: Ctx, script: string) =>
 	onComputer(ctx, SLOT, {
 		stdin: WRAP(script),

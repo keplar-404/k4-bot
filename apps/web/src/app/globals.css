@@ -137,7 +137,6 @@
 	--color-sidebar-border: var(--sidebar-border);
 	--color-sidebar-ring: var(--sidebar-ring);
 
-	/* Inter and JetBrains Mono come from next/font (layout.tsx); Georgia is a system font. */
 	--font-sans: var(--font-inter), sans-serif;
 	--font-mono: var(--font-jetbrains-mono), monospace;
 	--font-serif: Georgia, serif;
@@ -147,7 +146,6 @@
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
 	--radius-xl: calc(var(--radius) + 4px);
-	/* Capped at xl so cards, inputs and bubbles never get bubbly corners. */
 	--radius-2xl: var(--radius-xl);
 	--radius-3xl: var(--radius-xl);
 	--radius-4xl: var(--radius-xl);
@@ -169,8 +167,7 @@
 	--tracking-widest: calc(var(--tracking-normal) + 0.1em);
 }
 
-/* Prompt bar: menus pop up from the bar, the mic shows an equalizer, and a new model
-   sends one rainbow sweep across the bar. */
+/* Prompt bar animations */
 @keyframes pop-in {
 	from {
 		opacity: 0;
@@ -202,9 +199,7 @@
 	}
 }
 
-/* Glide (components/ui/glide.tsx): one gliding highlight stands in for each item's own
-   hover background. Unlayered, so it beats the items' hover utilities. Active items
-   keep theirs. */
+/* Glide: unlayered so it beats the items' hover utilities */
 [data-glide]
 	:is(
 		[data-sidebar="menu-button"],
@@ -215,7 +210,7 @@
 	background-color: transparent;
 }
 
-/* The agent's working loader (chat/messages.tsx): a cell lights up and fades. */
+/* Agent working loader (chat/messages.tsx) */
 @keyframes pixel-on {
 	0%,
 	100% {
@@ -238,8 +233,7 @@
 		@apply font-sans;
 	}
 
-	/* === Clickables: one place for cursor + hover on every button, no component edits ===
-	   :where() keeps specificity at 0, so a component's own classes always win. */
+	/* Clickables: :where() keeps specificity 0 so components win */
 	:where(
 		button,
 		[role="button"],
@@ -250,8 +244,6 @@
 	):not(:disabled, [aria-disabled="true"]) {
 		cursor: pointer;
 	}
-	/* Buttons with no styling of their own (shadcn ones set data-slot and their hover):
-	   Streamdown's link/copy buttons, plain <button>s. */
 	:where(button:not([data-slot])):not(:disabled):hover {
 		opacity: 0.75;
 	}

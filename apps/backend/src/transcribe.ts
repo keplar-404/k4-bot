@@ -1,10 +1,4 @@
-// POST /api/transcribe: the prompt bar's mic. The browser records (MediaRecorder) and
-// sends the audio; OpenRouter turns it into text (docs: multimodal/stt). Whisper
-// detects the language itself, 99+ languages. The audio is not stored.
-// Paid per second, so four limits stack:
-//   1 MB body (a few minutes of speech) · 1 call per 2 s per user ·
-//   30 min of audio per user per day (Neon, shared by every instance) ·
-//   60 calls a minute across all users, so many accounts can't multiply the cost.
+// Paid per second: 1 MB body, 1 call/2s/user, 30 min/user/day, 60/min total.
 import { DAY_MS, overLimit, overLimitInMemory } from "@repo/shared/rate-limit";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";

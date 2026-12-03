@@ -20,16 +20,12 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { openPanelTab, useComputerBusy, useViewFile } from "@/lib/chat-ui";
 
-// Header + [page | right panel]. The right panel is always rendered and only
-// collapsed, so the page (the chat and its eve stream) never remounts. It shows the
-// user's computer, mounted only while open; it opens when the agent starts using it.
+// Right panel only collapses, so the chat's eve stream never remounts.
 export function DashboardShell({ children }: { children: React.ReactNode }) {
 	const panel = usePanelRef();
 	const [open, setOpen] = useState(false);
 	const isMobile = useIsMobile();
-	// Phones get the panel as a full-width sheet, like the left sidebar.
 	const [mobileOpen, setMobileOpen] = useState(false);
-	// No drag handle on phones: close it when the window gets narrow.
 	useEffect(() => {
 		if (isMobile) panel.current?.collapse();
 	}, [isMobile, panel]);
@@ -39,7 +35,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 		if (computerBusy && !isMobile && panel.current?.isCollapsed())
 			panel.current.resize("40%");
 	}, [computerBusy, isMobile, panel]);
-	// A file was opened (a card's Open, the Files tab's eye): show the panel.
 	const viewFile = useViewFile();
 	useEffect(() => {
 		if (!viewFile) return;
@@ -60,7 +55,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 		<>
 			<ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
 				<ResizablePanel id="main" minSize="40%" className="min-w-0">
-					{/* The header lives in the chat column, so the panel's tabs take the top row. */}
 					<div className="flex h-full flex-col">
 						<header className="flex h-16 shrink-0 items-center gap-2 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
 							<SidebarTrigger className="-ml-1" />

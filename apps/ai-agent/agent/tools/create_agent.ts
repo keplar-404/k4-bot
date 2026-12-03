@@ -1,7 +1,3 @@
-// Chat agents plug-in: the Admin chat's agent makes a new chat agent, the same as
-// sidebar > New chat (a chat row with a name and instructions). The web adds it to the
-// sidebar when this call finishes (components/chat/chat.tsx). Only in the Admin chat
-// (lib/admin.ts). Delete this file and nothing else breaks.
 import { overLimitInMemory } from "@repo/shared/rate-limit";
 import { chat } from "@repo/shared/schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -19,14 +15,12 @@ const tool = defineTool({
 	}),
 	label: { start: ({ name }) => `Create agent ${name ?? ""}` },
 	async execute({ name, instructions }, ctx) {
-		// Checked again here: the tool's list can be older than this call.
+		// Re-checked: the tool's list can be older than this call.
 		const userId = await adminUser(ctx.session.auth.current);
 		if (!userId) return { error: "Only the Admin chat can create agents." };
-		// No Neon write per call: a model loop stops here.
+		// No Neon write per call: stops model loops.
 		if (overLimitInMemory(`create-agent:${userId}`, 10, 60 * 60_000))
 			return { error: "Too many new agents this hour. Try again later." };
-		// One agent per name: a repeated call (models sometimes send one twice) makes no
-		// duplicate, and delete_agent's name check stays exact. One indexed read.
 		// shortcut: check then insert; two calls in the same instant could both pass.
 		const [same] = await db()
 			.select({ id: chat.id, title: chat.title })

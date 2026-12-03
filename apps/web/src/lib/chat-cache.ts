@@ -1,8 +1,3 @@
-// This browser's copy of each saved chat (IndexedDB), so reopening one shows it at
-// once and reads nothing from Neon: newer turns come from eve's stream, which resumes
-// after the cached lines (eve docs: Resume a saved session). One user per browser:
-// the cache is wiped when another user signs in or this one signs out.
-// Every call fails soft: no IndexedDB (private mode, quota) just means no cache.
 import type { ClientSessionState, SessionStreamEvent } from "eve/client";
 import { api } from "@/lib/api";
 
@@ -32,8 +27,7 @@ function request<T>(
 	});
 }
 
-// Set by claimChatCache; every other call waits for it, so a chat page can never
-// read the cache before another user's chats are wiped.
+// Gate: no cache read before another user's chats are wiped.
 let claimed: Promise<unknown> | undefined;
 
 async function run<T>(
@@ -59,7 +53,6 @@ export const dropCachedChat = (id: string) =>
 
 export const clearChatCache = () => run("readwrite", (s) => s.clear());
 
-// The sidebar's chat list, kept beside the chats so it shows before the API answers.
 const LIST = "__list";
 export type CachedListItem = { id: string; title: string; admin?: boolean };
 export const getCachedList = () =>
@@ -67,7 +60,6 @@ export const getCachedList = () =>
 export const putCachedList = (list: CachedListItem[]) =>
 	run("readwrite", (s) => s.put(list, LIST));
 
-/** Wipes the cache when it belongs to someone else, then marks it as this user's. */
 export function claimChatCache(userId: string) {
 	const previous = claimed;
 	claimed = (async () => {
@@ -80,18 +72,15 @@ export function claimChatCache(userId: string) {
 	return claimed;
 }
 
-/** The last stream line the cached events cover. */
 export const lastLine = (events: SessionStreamEvent[]) =>
 	events.reduce((max, e) => Math.max(max, e.meta.position.line), -1);
 
-// Token deltas and tool-input/progress snapshots: eve rebuilds the same view from the
-// completed events, so the cache skips them (most of a reply's events are deltas).
+// Deltas are skipped: eve rebuilds them from completed events.
 const PROGRESS = new Set(["content.delta", "call.input", "call.progress"]);
 export const recorded = (events: readonly SessionStreamEvent[]) =>
 	events.filter((e) => !PROGRESS.has(e.type));
 
-// One backend check per chat (and cached position) per 5 minutes, shared by every
-// caller: reopening a chat soon after, or React running the effect twice, reuses it.
+// One backend check per chat per 5 minutes.
 // shortcut: a chat changed on another device shows its new turns up to 5 minutes late.
 const RECHECK_MS = 5 * 60_000;
 const checks = new Map<string, { at: number; res: Promise<ChatResponse> }>();
@@ -101,7 +90,6 @@ type ChatResponse = Awaited<
 	? { status: number; body: B }
 	: never;
 
-/** Forget cached checks for a chat (it was deleted here). */
 export const forgetChatCheck = (id: string) => {
 	for (const k of checks.keys()) if (k.startsWith(`${id}:`)) checks.delete(k);
 };
@@ -121,9 +109,8 @@ export function checkChat(id: string, after?: number): Promise<ChatResponse> {
 			async (r) => ({ status: r.status, body: await r.json() }) as ChatResponse,
 		);
 	checks.set(key, { at: now, res });
-	res.catch(() => checks.delete(key)); // a failure is retried next time
+	res.catch(() => checks.delete(key));
 	return res;
 }
 
-/** Forget every cached check (a chat turned out missing). */
 export const clearChatChecks = () => checks.clear();

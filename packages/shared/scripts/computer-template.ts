@@ -1,13 +1,8 @@
-// Builds the E2B template every user's computer starts from (src/computer.ts).
-// Run once, and again after changing it:
-//   cd packages/shared && bun --env-file=../../apps/ai-agent/.env scripts/computer-template.ts
+// Run: cd packages/shared && bun --env-file=../../apps/ai-agent/.env scripts/computer-template.ts
 import { defaultBuildLogger, Template } from "e2b";
 import { COMPUTER_TEMPLATE } from "../src/computer";
 
-// E2B's `desktop` template: Ubuntu 22.04 + XFCE with LibreOffice, xfce4-terminal,
-// gedit, galculator, pcmanfm and xpdf already installed. We add a browser and apps.
-// Ubuntu 22.04's `chromium` package is only a snap stub (no snapd in a sandbox), so
-// the browser is Google Chrome from Google's .deb: the same engine, a real package.
+// Ubuntu's chromium is a snap stub (no snapd), so use Google Chrome's .deb.
 const template = Template({ fileContextPath: import.meta.dir })
 	.fromTemplate("desktop")
 	.runCmd(
@@ -20,9 +15,7 @@ const template = Template({ fileContextPath: import.meta.dir })
 		],
 		{ user: "root" },
 	)
-	// Agent harnesses, installed for the desktop user (both validated on this image):
-	// Cua Driver drives desktop apps through the accessibility tree; the Browser Use
-	// harness drives Chrome over CDP. Pinned, because both projects move fast.
+	// browser-use is pinned because it moves fast; cua-driver installs latest.
 	.runCmd(
 		[
 			"curl -fsSL https://cua.ai/driver/install.sh | bash",
@@ -32,25 +25,19 @@ const template = Template({ fileContextPath: import.meta.dir })
 		],
 		{ user: "user" },
 	)
-	// Each agent gets its own Linux user and desktop (k4-agent.sh), so the harnesses
-	// are copied system-wide, plus a group folder every agent shares.
 	.copy("k4-agent.sh", "/usr/local/bin/k4-agent", { user: "root", mode: 0o755 })
 	.runCmd(
 		[
 			"install -m 755 /home/user/.local/bin/cua-driver /usr/local/bin/cua-driver",
 			"mkdir -p /opt/uv && UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python /home/user/.local/bin/uv tool install 'browser-use==1.0.6'",
-			// yt-dlp from apt (Ubuntu 22.04) is too old for today's sites.
+			// apt's yt-dlp is too old for today's sites.
 			"UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python /home/user/.local/bin/uv tool install yt-dlp",
 			"groupadd -f k4 && usermod -aG k4 user && install -d -m 2775 -g k4 /home/shared && ln -sfn /home/shared /home/user/Shared",
-			// Agents' only sudo (`k4-install PKG`) is written on every start by
-			// src/computer.ts ensureStream, so old images get the same rule.
 			"/usr/local/bin/browser-use --version && /usr/local/bin/cua-driver --version && yt-dlp --version && ffmpeg -version && pdftotext -v",
 		],
 		{ user: "root" },
 	)
-	// Live view straight to the browser (src/computer.ts ensureStream): websockify
-	// checks a signed token with its JWTTokenApi plugin (needs jwcrypto), and iptables
-	// keeps every port but the stream and E2B's envd closed to the outside.
+	// iptables is used at runtime to close every port except the stream and E2B's envd.
 	.runCmd(
 		[
 			"apt-get update",
@@ -62,7 +49,6 @@ const template = Template({ fileContextPath: import.meta.dir })
 	);
 
 await Template.build(template, COMPUTER_TEMPLATE, {
-	// Room for the user's desktop plus up to 4 agent desktops (each XFCE + Chrome).
 	cpuCount: 4,
 	memoryMB: 8192,
 	onBuildLogs: defaultBuildLogger(),

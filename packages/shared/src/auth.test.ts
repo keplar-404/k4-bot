@@ -18,13 +18,13 @@ const check = async (token: string) =>
 
 test("a valid token gives the user", async () => {
 	expect(await check(await sign())).toEqual({ id: "user-1", email: "a@b.c" });
-	await exportJWK(publicKey); // the key shape Neon publishes
+	await exportJWK(publicKey);
 });
 
 test("missing, forged, expired and foreign tokens give nobody", async () => {
 	expect(await userFromBearer(undefined)).toBeNull();
 	expect(await userFromBearer("Basic abc")).toBeNull();
-	expect(await check(await sign(other.privateKey))).toBeNull(); // wrong signer
+	expect(await check(await sign(other.privateKey))).toBeNull();
 	expect(await check(await sign(privateKey, { exp: "-1m" }))).toBeNull();
 	expect(
 		await check(await sign(privateKey, { iss: "https://evil" })),

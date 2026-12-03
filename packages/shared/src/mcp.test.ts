@@ -27,7 +27,6 @@ test("only public https URLs without keys in them", () => {
 	expect(mcpUrlError("https://10.0.0.1/mcp")).toContain("public");
 });
 
-/** Fakes Composio's API: each call gets the next answer; returns what was sent. */
 function fakeComposio(...answers: [number, unknown][]) {
 	const sent: { url: string; body?: unknown }[] = [];
 	globalThis.fetch = mock(async (url: string | URL, init?: RequestInit) => {
@@ -109,6 +108,5 @@ test("a URL another user added reuses its toolkit and its auth", async () => {
 	await expect(
 		ensureToolkit({ name: "x", url: "https://x.com/mcp", auth: "none" }),
 	).rejects.toThrow("mcp_url must be reachable");
-	// The toolkit Composio kept anyway is deleted.
 	expect(refused[2].url).toEndWith("/custom/toolkits/CUSTOM_X");
 });

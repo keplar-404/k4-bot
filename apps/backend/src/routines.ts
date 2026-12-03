@@ -1,6 +1,3 @@
-// Routines API (plug-in module: mounted with one line in index.ts). Reads, edits, "Run
-// test" records, and the approval inbox. Starting a run's agent session happens in the
-// browser (Run test) or in the agent's dispatcher schedule (scheduled runs).
 import { zValidator } from "@hono/zod-validator";
 import { chatPrefix } from "@repo/shared/files";
 import { deletePrefix } from "@repo/shared/r2";
@@ -44,7 +41,6 @@ const mine = (userId: string, routineId: string) =>
 
 export const routines = new Hono<Env>()
 	.use(requireUser)
-	// The sidebar: every routine and how many drafts wait on the user.
 	.get("/", async (c) => {
 		const userId = c.get("user").id;
 		const rows = await db
@@ -83,7 +79,6 @@ export const routines = new Hono<Env>()
 			.returning({ id: routine.id });
 		return c.json({ id: row.id }, 201);
 	})
-	// The routine page in one call: routine, counts, recent runs, waiting drafts.
 	.get("/:id", id, async (c) => {
 		const userId = c.get("user").id;
 		const rid = c.req.valid("param").id;
@@ -156,8 +151,7 @@ export const routines = new Hono<Env>()
 			200,
 		);
 	})
-	// Edit routine: name, instructions, timing, pause. Steps and the no-approval list are
-	// written only by the agent in routine runs (agent/lib/routine-notes.ts).
+	// Steps and the no-approval list are written only by the agent.
 	.patch(
 		"/:id",
 		id,
@@ -187,9 +181,7 @@ export const routines = new Hono<Env>()
 			return c.json(row, 200);
 		},
 	)
-	// Delete a routine and everything it made: run chats (their agent sessions, events and
-	// R2 files, as deleting a chat does), runs and drafts. Only the user, here; the agent
-	// has no delete tool. Paused first, so the schedule can't start a run meanwhile.
+	// Paused first, so the schedule can't start a run meanwhile.
 	.delete("/:id", id, async (c) => {
 		const userId = c.get("user").id;
 		const rid = c.req.valid("param").id;
@@ -203,8 +195,7 @@ export const routines = new Hono<Env>()
 			.select({ chatId: routineRun.chatId, sessionId: routineRun.sessionId })
 			.from(routineRun)
 			.where(and(eq(routineRun.routineId, rid), eq(routineRun.userId, userId)));
-		// Sessions and files: failures are logged and never block deleting the data.
-		// Five at a time, so a routine with many runs doesn't flood eve or R2.
+		// Failures are logged, never block; five at a time to spare eve and R2.
 		for (let i = 0; i < runs.length; i += 5)
 			await Promise.all(
 				runs.slice(i, i + 5).flatMap((run) => [
@@ -262,8 +253,7 @@ export const routines = new Hono<Env>()
 		});
 		return c.json({ ok: true, chatIds }, 200);
 	})
-	// Run test: the run's chat and record. The browser then starts the agent session
-	// and saves its id (PATCH /runs/:id), before sending the first message.
+	// The browser then starts the session and PATCHes its id.
 	.post("/:id/runs", id, async (c) => {
 		const userId = c.get("user").id;
 		if (await overLimit(db, `routine-test:${userId}`, 10, 60 * 60_000))
@@ -302,8 +292,7 @@ export const routines = new Hono<Env>()
 			return c.json({ ok: true }, 200);
 		},
 	)
-	// Approve or cancel a draft. Claimed in one update, so it happens once even on a
-	// double click or two tabs. Approve on an app draft runs exactly the saved action.
+	// Claimed in one update, so a double click acts once.
 	.post(
 		"/approvals/:id",
 		id,

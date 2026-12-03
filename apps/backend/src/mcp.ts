@@ -1,10 +1,4 @@
-// The user's own MCP servers (Settings > Custom connectors), hosted by Composio as Custom
-// MCP toolkits (@repo/shared/mcp). K4 keeps no keys or tokens: users type keys and sign
-// in on Composio's connect page, and Composio makes the calls.
-//   GET    /api/me/mcp               -> the user's servers, and whether each is connected
-//   POST   /api/me/mcp               -> add one; returns a connect link when it needs a key or sign-in
-//   POST   /api/me/mcp/:name/connect -> a new connect link (to connect again)
-//   DELETE /api/me/mcp/:name         -> remove it, with this user's connection to it
+// Composio hosts custom MCP toolkits; we keep no keys or tokens.
 import { zValidator } from "@hono/zod-validator";
 import {
 	ComposioError,
@@ -27,12 +21,11 @@ import { composio, connectedSlugs, forget } from "./me";
 const mine = (userId: string, name: string) =>
 	and(eq(userMcp.userId, userId), eq(userMcp.name, name));
 
-// Composio sends the user back to a dashboard page of this app (like Connected apps).
 const returnTo = z.string().regex(/^\/dashboard(\/[\w-]*)*$/);
 
-/** A Composio connect link for this user and toolkit. */
 async function connectLink(userId: string, slug: string, back: string) {
-	await forget(userId); // read connections again when they're back
+	// Re-read connections when the user comes back from Composio.
+	await forget(userId);
 	const session = await composio().create(userId, {
 		toolkits: [slug],
 		sandbox: { enable: false },
@@ -80,7 +73,6 @@ export const mcp = new Hono<Env>()
 				name: z.string().regex(MCP_NAME),
 				url: z.string().max(500),
 				auth: z.enum(["none", "key", "oauth"]),
-				// The header the key goes in (an RFC 7230 token), for auth "key".
 				header: z
 					.string()
 					.regex(/^[A-Za-z0-9-]{1,64}$/)
@@ -93,8 +85,7 @@ export const mcp = new Hono<Env>()
 			const { name, url, auth, header } = c.req.valid("json");
 			if (await overLimit(db, `mcp-add:${userId}`, 10, 60 * 60_000))
 				return c.json({ error: "Too many tries. Try again later." }, 429);
-			// A header name is letters and dashes (Authorization, X-API-Key); a key has
-			// digits or is long. Keys are typed on Composio's page, never sent here.
+			// Header names are letters and dashes; keys have digits or are long.
 			if (header && !/^[A-Za-z][A-Za-z-]{0,39}$/.test(header))
 				return c.json(
 					{
@@ -194,8 +185,7 @@ export const mcp = new Hono<Env>()
 			.returning();
 		if (!row) return c.json({ error: "Not found" }, 404);
 		if (await slugInUse(db, row.slug)) {
-			// Others still use the toolkit: remove only this user's connections to it,
-			// unfinished connect attempts too.
+			// Others still use the toolkit: remove only this user's connections.
 			const { items } = await composio().connectedAccounts.list({
 				userIds: [userId],
 				toolkitSlugs: [row.slug.toLowerCase()],

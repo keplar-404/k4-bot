@@ -1,8 +1,5 @@
 "use client";
 
-// Right panel > File. Images: the browser's <img> (HEIC converted by heic-to).
-// Everything else: react-doc-viewer's Quick Start, header off
-// (docs: npmjs.com/package/@iamjariwala/react-doc-viewer). PDF uses its react-pdf renderer.
 import DocViewer, { DocViewerRenderers } from "@iamjariwala/react-doc-viewer";
 import "@iamjariwala/react-doc-viewer/dist/index.css";
 import { useEffect, useState } from "react";
@@ -52,7 +49,6 @@ export default function FileViewer({ file }: { file: ViewFile }) {
 			pluginRenderers={DocViewerRenderers}
 			prefetchMethod="GET"
 			config={{ header: { disableHeader: true } }}
-			// docs (Styling): .rdv-pdf-controls is the zoom/page bar; preview only.
 			className="[&_.rdv-pdf-controls]:hidden!"
 			style={{ height: "100%", width: "100%" }}
 		/>

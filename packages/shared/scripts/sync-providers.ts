@@ -1,10 +1,4 @@
-// Rebuilds src/provider-catalog.json from models.dev (github.com/sst/models.dev, README
-// "API" section: provider `npm`, `api`, `doc`; model `tool_call`, `attachment`,
-// `reasoning_options`, `limit`, `modalities`, `status`). Run after changing ALLOW, or to
-// pick up new models:
-//   cd packages/shared && bun scripts/sync-providers.ts
-// Only providers whose `npm` package has an adapter in apps/ai-agent/agent/lib/providers.ts
-// (read from that package's AI SDK docs) may be listed; the script refuses any other.
+// Run: cd packages/shared && bun scripts/sync-providers.ts
 import {
 	ADAPTED_NPM,
 	type Catalog,
@@ -12,11 +6,7 @@ import {
 	type Kind,
 } from "../src/providers";
 
-// Hosted providers, by models.dev id. Not here on purpose: Databricks (its URL is any
-// host the user names: use a custom endpoint), local servers (LM Studio), subscription
-// "coding plans", and models.dev's "perplexity" (old Sonar ids, no tool calling).
-// "perplexity-agent" is Perplexity's Agent API through its OpenAI Responses alias
-// (docs.perplexity.ai/docs/agent-api/openai-compatibility), which calls tools.
+// Only npm packages with an adapter in apps/ai-agent/agent/lib/providers.ts are allowed.
 const ALLOW = [
 	"openai",
 	"anthropic",
@@ -102,7 +92,6 @@ type Source = Record<
 				reasoning_options?: { type: string; values?: string[] }[];
 				limit?: { context?: number; input?: number };
 				modalities?: { input?: string[]; output?: string[] };
-				/** A different package, URL or API for this model. */
 				provider?: { npm?: string; api?: string; shape?: string };
 			}
 		>;
@@ -121,7 +110,6 @@ for (const id of ALLOW) {
 		throw new Error(`${id}: no adapter for ${p.npm}`);
 	const vars = [...(p.api ?? "").matchAll(/\$\{(\w+)\}/g)].map((m) => m[1]);
 	const kind: Kind = KINDS[p.npm] ?? (vars.length ? "template" : "key");
-	// One key, plus the URL's values for templates (Google lists three names for one key).
 	if (
 		(kind === "key" || kind === "template") &&
 		id !== "google" &&
@@ -133,12 +121,11 @@ for (const id of ALLOW) {
 	const models = Object.values(p.models)
 		.filter(
 			(m) =>
-				m.tool_call && // eve agents call tools on most turns
+				m.tool_call &&
 				m.status !== "deprecated" &&
 				(m.modalities?.output ?? ["text"]).includes("text") &&
 				(m.limit?.context ?? 0) > 0 &&
-				// A model on another package or API shape needs its own adapter: left out.
-				// A plain https URL of its own is kept (stored as the model's `api`).
+				// Models on another package or API shape need their own adapter.
 				(!m.provider ||
 					(!m.provider.npm &&
 						!m.provider.shape &&
@@ -166,7 +153,7 @@ for (const id of ALLOW) {
 			};
 		})
 		.sort((a, b) => a.name.localeCompare(b.name));
-	// Azure models are the user's deployment names, not this list.
+	// Azure models are the user's deployment names.
 	if (!models.length && kind !== "azure")
 		throw new Error(`${id}: no tool-calling models`);
 	catalog.push({

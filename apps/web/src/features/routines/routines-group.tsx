@@ -1,6 +1,5 @@
 "use client";
 
-// Routines plug-in: the sidebar's Routines group, with + to create one.
 import { ClockIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";

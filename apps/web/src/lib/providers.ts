@@ -1,8 +1,5 @@
 "use client";
 
-// The user's own model providers (Settings > Model providers): every provider, which
-// ones have a key, and the connected ones' models for the picker. Loaded once per page
-// load; changeProviders() after a key is added or removed reloads every user of it.
 import { findModel, type ModelOption } from "@repo/shared/models";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -21,7 +18,7 @@ export type Provider = {
 	doc: string | null;
 	models: number;
 	fields: Field[];
-	/** What's saved: plain settings and a hint of the key. Secrets never come back. */
+	// Secrets never come back from the API.
 	saved: {
 		hint: string;
 		config: Record<string, string | number | string[]>;
@@ -45,7 +42,6 @@ export const changeProviders = () => {
 	window.dispatchEvent(new Event(EVENT));
 };
 
-/** The connected providers' models, kept fresh across changes in Settings. */
 export function useOwnModels() {
 	const [models, setModels] = useState<ModelOption[]>([]);
 	useEffect(() => {
@@ -57,6 +53,5 @@ export function useOwnModels() {
 	return models;
 }
 
-/** A built-in model, or one of the user's own (`byok:` ids). */
 export const modelIn = (own: ModelOption[], id: string) =>
 	own.find((m) => m.id === id) ?? findModel(id);

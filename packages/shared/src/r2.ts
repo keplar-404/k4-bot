@@ -1,7 +1,3 @@
-// Cloudflare R2, S3-compatible. All bytes go browser/computer → R2 directly; this
-// module only signs short URLs and checks what actually landed. The AWS SDK loads on
-// first use (eve: keep the bundle small), so code that never touches files never
-// loads it, and a checkout without storage credentials still imports the app.
 import { FILE_URL_TTL_SECONDS, type FileMetadata } from "./files";
 
 function config() {
@@ -51,7 +47,6 @@ export async function deleteFile(key: string) {
 
 export type DeleteFilesResult = { deleted: string[]; failed: string[] };
 
-/** One request per 1,000 keys. */
 export async function deleteFiles(keys: string[]): Promise<DeleteFilesResult> {
 	if (keys.length === 0) return { deleted: [], failed: [] };
 	const { DeleteObjectsCommand } = await sdk();
@@ -81,8 +76,6 @@ export async function deleteFiles(keys: string[]): Promise<DeleteFilesResult> {
 	return { deleted: [...deleted], failed: [...failed] };
 }
 
-/** Every file under a prefix (a chat's files: files.ts chatPrefix). */
-/** Every object under a prefix, oldest first. */
 export async function listFiles(prefix: string) {
 	const { ListObjectsV2Command } = await sdk();
 	const files: { key: string; size: number; at: string }[] = [];
@@ -126,14 +119,12 @@ export async function presignUpload(key: string, meta: FileMetadata) {
 		}),
 		{
 			expiresIn: 60,
-			// R2 otherwise leaves both headers out of the signature: a caller could
-			// swap the type or send more bytes than the check allowed.
+			// Sign type and length so callers can't swap them.
 			signableHeaders: new Set(["content-length", "content-type"]),
 		},
 	);
 }
 
-/** A filename with quotes or newlines cannot turn into a header injection. */
 function disposition(name: string, inline = false) {
 	return `${inline ? "inline" : "attachment"}; filename="${name.replace(/["\\\r\n]/g, "_")}"`;
 }
@@ -158,10 +149,8 @@ export async function presignDownload(
 			ResponseContentDisposition: disposition(name, inline),
 			ResponseCacheControl: `private, max-age=${expiresIn}`,
 		}),
-		// Signed at the start of the current window, so a file keeps the same URL for
-		// that window and the browser serves it from its cache. Still valid >= expiresIn.
-		// SigV4 caps a signature at 7 days, so a link that long is signed now instead.
-		// ponytail: no cache-stable URL for long links; fine while only the agent asks for them.
+		// Window-aligned signing keeps URLs cache-stable; SigV4 caps at 7 days.
+		// shortcut: long links aren't cache-stable, fine while only the agent asks.
 		expiresIn * 2 <= MAX_PRESIGN_SECONDS
 			? {
 					signingDate: new Date(
@@ -173,7 +162,6 @@ export async function presignDownload(
 	);
 }
 
-/** Server-side upload of bytes the backend already checked (user skills). */
 export async function putFile(key: string, bytes: Uint8Array, type: string) {
 	const { PutObjectCommand } = await sdk();
 	await (await s3()).send(
@@ -186,7 +174,6 @@ export async function putFile(key: string, bytes: Uint8Array, type: string) {
 	);
 }
 
-/** A small text object, read on the server (a skill's SKILL.md). */
 export async function getText(key: string) {
 	const { GetObjectCommand } = await sdk();
 	const res = await (await s3()).send(

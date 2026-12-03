@@ -1,6 +1,3 @@
-// Human in the loop for connected apps (eve docs: tools/workflows > Ask a human:
-// ctx.ask). The turn pauses until the user connects the app or cancels; the web app
-// shows the question as a Connect card and answers it.
 import { defineDynamic, defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
 import { appUserId } from "../lib/db";
@@ -14,7 +11,7 @@ const tool = defineWorkflowTool({
 		"use workflow";
 		const userId = appUserId(ctx.session.auth.current);
 		if (!userId) return { app, connected: false, reason: "Not signed in." };
-		// A few rounds: the user may answer "connected" before Composio shows it.
+		// The user may answer before Composio shows the connection.
 		for (let round = 0; round < 3; round++) {
 			if (await isConnected(userId, app)) return { app, connected: true };
 			const answer = await ctx.ask({
@@ -35,8 +32,6 @@ const tool = defineWorkflowTool({
 
 export default defineDynamic(notInPlan(tool));
 
-// Composio docs: configuring-sessions > toolkits(). A session enabled for one toolkit
-// lists only it, with its connection.
 async function isConnected(userId: string, app: string) {
 	"use step";
 	const { Composio } = await import("@composio/core");

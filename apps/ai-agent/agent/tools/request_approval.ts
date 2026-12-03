@@ -1,7 +1,3 @@
-// Routines plug-in: in a routine run, saves a draft that needs the user (an email, a
-// post, a merge…) to the routine's "Need your attention" list instead of doing it. Only
-// offered in routine runs. For app actions the saved tool + arguments are exactly what
-// the user's Approve runs.
 import { routineApproval, routineRun } from "@repo/shared/routines";
 import { and, eq } from "drizzle-orm";
 import { defineDynamic, defineTool } from "eve/tools";

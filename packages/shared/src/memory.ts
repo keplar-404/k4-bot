@@ -1,12 +1,9 @@
-// What the agent remembers about a user: one plain-text note, one fact per line.
-// The agent's memory provider and the backend's Settings API both go through here.
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db";
-import { agentMemory } from "./schema";
+import { agentMemory, chat } from "./schema";
 
 export const MAX_MEMORY_CHARS = 8_000;
 
-/** The note's facts: trimmed, one per line, no blank lines. */
 export const memoryFacts = (content: string) =>
 	content
 		.split("\n")
@@ -21,7 +18,6 @@ export async function readMemory(db: Db, userId: string): Promise<string> {
 	return row?.content ?? "";
 }
 
-/** The user's own edit replaces the whole note. Returns the stored text. */
 export async function replaceMemory(db: Db, userId: string, content: string) {
 	const clean = memoryFacts(content).join("\n");
 	await db
@@ -32,4 +28,29 @@ export async function replaceMemory(db: Db, userId: string, content: string) {
 			set: { content: clean },
 		});
 	return clean;
+}
+
+// One chat agent's own memory; every query is scoped to the owner.
+export async function readChatMemory(db: Db, userId: string, chatId: string) {
+	const [row] = await db
+		.select({ memory: chat.memory })
+		.from(chat)
+		.where(and(eq(chat.id, chatId), eq(chat.userId, userId)));
+	return row?.memory ?? "";
+}
+
+export async function replaceChatMemory(
+	db: Db,
+	userId: string,
+	chatId: string,
+	content: string,
+) {
+	const clean = memoryFacts(content).join("\n");
+	const [row] = await db
+		.update(chat)
+		// Keep updatedAt: a memory save must not move the chat up the sidebar.
+		.set({ memory: clean, updatedAt: sql`${chat.updatedAt}` })
+		.where(and(eq(chat.id, chatId), eq(chat.userId, userId)))
+		.returning({ id: chat.id });
+	return row ? clean : null;
 }

@@ -44,7 +44,7 @@ export function NavUser({
 		setSettingsOpen(true);
 	};
 	const logOut = async () => {
-		await clearChatCache(); // this browser's copy of their chats
+		await clearChatCache();
 		await authClient.signOut();
 		forgetToken();
 		router.push("/login");

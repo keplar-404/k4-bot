@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 
-// Importing the app needs these; nothing here connects to a database.
-// Same URL as routes.test.ts: test files share one module cache, and src/db reads it once.
+// Same URL as routes.test.ts: src/db reads it once per shared module cache.
 process.env.DATABASE_URL =
 	process.env.TEST_DATABASE_URL ?? "postgres://u:p@localhost/db";
 const { default: server } = await import("../src/index");
@@ -65,7 +64,6 @@ test("the computer is only for the signed-in user", async () => {
 	expect(
 		(await call("/api/me/computer/pause", { method: "POST" })).status,
 	).toBe(401);
-	// The old relay is gone: the stream goes straight to the computer.
 	expect((await call("/api/computer/anything/vnc.html")).status).toBe(404);
 });
 

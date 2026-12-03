@@ -1,7 +1,3 @@
-// Chat agents plug-in: the Admin chat's agent renames a chat agent or changes its
-// instructions, the same as sidebar > edit > Change (PATCH /api/chats/:id). Also the
-// Admin chat itself. By the id list_agents returned. Delete this file and nothing
-// else breaks.
 import { overLimitInMemory } from "@repo/shared/rate-limit";
 import { chat } from "@repo/shared/schema";
 import { and, eq } from "drizzle-orm";
@@ -26,19 +22,17 @@ const tool = defineTool({
 	async execute({ id, name, instructions }, ctx) {
 		const userId = await adminUser(ctx.session.auth.current);
 		if (!userId) return { error: "Only the Admin chat can edit agents." };
-		// In memory (no Neon write), like create_agent.
 		if (overLimitInMemory(`edit-agent:${userId}`, 30, 60 * 60_000))
 			return { error: "Too many edits this hour. Try again later." };
 		const [row] = await db()
 			.update(chat)
 			.set({
 				...(name !== undefined ? { title: name } : {}),
-				// Empty clears them, as the sidebar's form does.
 				...(instructions !== undefined
 					? { instructions: instructions || null }
 					: {}),
 			})
-			// Only this user's own chats; the Admin flag stays as it is.
+			// Only this user's own chats.
 			.where(and(eq(chat.id, id), eq(chat.userId, userId)))
 			.returning({
 				id: chat.id,

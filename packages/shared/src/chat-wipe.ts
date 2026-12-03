@@ -1,6 +1,3 @@
-// Deletes a chat (DELETE /api/chats/:id, the admin's delete_agent tool) or only its
-// conversation (/clear: POST /api/chats/:id/clear). Shared so both do the same steps.
-// The caller ends the eve session first (`end`), the way it can reach eve.
 import { and, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { removeChatUsers, sessionTree } from "./agent-users";
@@ -9,7 +6,6 @@ import { chatPrefix } from "./files";
 import { deletePrefix } from "./r2";
 import { agentEvent, chat } from "./schema";
 
-// The writes, built on the db or transaction that runs them.
 export type Writes = [BatchItem<"pg">, ...BatchItem<"pg">[]];
 
 export async function wipeChat(
@@ -27,9 +23,9 @@ export async function wipeChat(
 		.from(chat)
 		.where(and(eq(chat.id, chatId), eq(chat.userId, userId)));
 	if (!row) return "not-found" as const;
-	if (row.admin && !opts.keep) return "admin" as const; // the Admin chat stays
+	if (row.admin && !opts.keep) return "admin" as const;
 	const sid = row.eveSessionId;
-	// A failure must not block removing the user's data: logged, and it stays unused.
+	// A failure here must not block removing the user's data.
 	if (sid)
 		await opts.end(sid).catch((e) => console.error("end session", sid, e));
 	await deletePrefix(chatPrefix(userId, chatId))
@@ -38,11 +34,9 @@ export async function wipeChat(
 				console.error("chat files kept", chatId, failed.length);
 		})
 		.catch((e) => console.error("chat files kept", chatId, e));
-	// The chat's agent and its helpers: read before their rows go.
+	// Read before their rows go.
 	const sessions = sid ? await sessionTree(db, userId, sid) : [];
-	// Both writes land together: the caller runs them in one transaction (backend,
-	// neon-serverless) or one batch (agent, neon-http has no transactions).
-	// Clearing keeps the chat, with no session: the next message starts one.
+	// Caller runs these in one transaction or batch (neon-http has no transactions).
 	await opts.atomic((d) => {
 		const mine = and(eq(chat.id, chatId), eq(chat.userId, userId));
 		const row = opts.keep
@@ -62,7 +56,6 @@ export async function wipeChat(
 				]
 			: [row];
 	});
-	// Their Linux users go now if the computer is on (agent-users.ts). Not awaited.
 	void removeChatUsers(db, userId, sessions).catch((e) =>
 		console.error("chat agent users kept", chatId, e),
 	);

@@ -1,6 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Shown while a saved chat loads: user bubbles on the right, replies on the left.
 export function MessagesSkeleton() {
 	return (
 		<div
@@ -22,8 +21,6 @@ export function MessagesSkeleton() {
 	);
 }
 
-// The whole chat page, shown by SavedChat while it loads the chat.
-// Same outer layout as <Chat>, so nothing jumps when it swaps in.
 export function ChatSkeleton() {
 	return (
 		<div className="flex h-[calc(100dvh-4rem)] min-h-0 w-full flex-col gap-2 px-3 pb-3 *:mx-auto *:w-full *:max-w-4xl sm:px-6 sm:pb-4">

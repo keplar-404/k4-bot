@@ -51,14 +51,8 @@ import { SubagentRow } from "./subagents";
 const textOf = (m: EveMessage) =>
 	m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
 
-// chat.tsx sends an upload's id inside the text for the agent; the user sees a card.
-// Until the server echoes the message, eve shows it as text with "[file: name]" after.
 const ATTACHED = /\n\n\(Attached .+, file id `([^`]+)`\.\)[\s\S]*$/;
 
-// "/search … /image …": each real / command or skill name gets the chip's highlight
-// (prompt-menu.tsx isCommand); any other /word stays plain text. The
-// split's capture group puts the names at odd indexes. The prompt bar draws the same
-// marks behind its text (chat.tsx), with `mark` keeping every letter where it was.
 export const withCommands = (
 	text: string,
 	mark = "mx-0.5 rounded-md border border-primary/25 bg-primary/10 px-1 font-medium text-foreground",
@@ -106,14 +100,8 @@ export function UserMessage({ message }: { message: EveMessage }) {
 	);
 }
 
-// Tools whose result is a file in R2 ({ key, name, size, type }): a download card.
 const FILE_TOOLS = new Set(["share_file", "media", "video"]);
 
-// A turn reads as one unit: a "Steps" block (thinking, tools, narration) that is
-// open and shimmering while the agent works and folds to a one-line summary when
-// it is done, followed by the final reply. Nothing here keeps its own copy of
-// the conversation: eve's useEveAgent store owns it and these components only
-// project `message.parts`, so there is no second store to fall out of sync.
 export function AssistantMessage({
 	message,
 	streaming,
@@ -125,8 +113,6 @@ export function AssistantMessage({
 }) {
 	const { steps, reply } = splitTurn(message.parts, order);
 	const running = streaming || steps.some(isRunning);
-	// Files the agent gave the user (share_file, and media it made) show under the reply,
-	// not in folded Steps.
 	const files = message.parts.flatMap((p) => {
 		const f = (
 			p.type === "tool" && FILE_TOOLS.has(p.name) ? p.output : undefined
@@ -177,8 +163,6 @@ export function AssistantMessage({
 	);
 }
 
-// Shown the instant a message is sent, before eve has projected any assistant
-// part, so there is never a blank gap between "send" and the first event.
 export function PendingAssistant() {
 	return (
 		<Message>
@@ -204,17 +188,15 @@ const isRunning = (p: Step) =>
 			? RUNNING.has(p.state)
 			: false;
 
-// When the pending placeholder started: the real message replaces it at the first
-// event and keeps counting from here instead of from 0.
+// Hands the placeholder's start time to the real reply so the timer doesn't reset.
 let pendingSince: number | undefined;
 
-// Seconds since the agent started, in tenths while it runs.
 function useElapsed(running: boolean, pending = false) {
 	const start = useRef<number>(undefined);
 	const [secs, setSecs] = useState(0);
 	useEffect(() => {
 		if (!running) return;
-		if (pending) pendingSince = Date.now(); // a new placeholder is a new turn
+		if (pending) pendingSince = Date.now();
 		start.current ??= pending ? pendingSince : (pendingSince ?? Date.now());
 		if (!pending) pendingSince = undefined;
 		const id = setInterval(
@@ -241,8 +223,6 @@ function AgentLogo() {
 	);
 }
 
-// While the agent works: a 3×3 grid where a chevron of light drives left to right.
-// The 650 ms cycle is shorter than the sweep, so two fronts are always moving.
 const DRIVE = Array.from(
 	{ length: 9 },
 	(_, i) => ((i % 3) + Math.abs(Math.floor(i / 3) - 1)) * 90,
@@ -274,8 +254,6 @@ function Steps({
 	steps: Step[];
 	running: boolean;
 }) {
-	// Open while the agent works, folded when it finishes. Once the person
-	// toggles it, their choice wins.
 	const [manual, setManual] = useManualOpen(`steps:${id}`);
 	const waiting = steps.some(
 		(p) =>
@@ -306,7 +284,6 @@ function Steps({
 						)}
 					</TraceLine>
 				</TraceCollapsibleTrigger>
-				{/* One polite status for screen readers instead of every shimmer tick. */}
 				<span role="status" className="sr-only">
 					{running ? "Working" : ""}
 				</span>
@@ -370,8 +347,6 @@ function ReasoningRow({
 	);
 }
 
-// A capped box that fades out at the bottom while there is more below, and
-// follows new text while `follow` is on unless the person scrolled up.
 function FadeScroll({
 	children,
 	follow,
@@ -381,7 +356,6 @@ function FadeScroll({
 }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const pinned = useRef(true);
-	// Plain DOM attribute, not state: measuring must never re-render.
 	const measure = () => {
 		const el = ref.current;
 		if (!el) return;
@@ -407,7 +381,6 @@ function FadeScroll({
 	);
 }
 
-// The one-line gist next to a tool's title: the query, command or action.
 function gist(part: EveToolPart) {
 	const i = (part.input ?? {}) as Record<string, unknown>;
 	const v = i.query ?? i.command ?? i.text ?? i.url;
@@ -443,7 +416,6 @@ export function ToolRow({ part }: { part: EveToolPart }) {
 	);
 }
 
-// What the model sent the tool.
 function ToolInput({ part }: { part: EveToolPart }) {
 	if (part.state === "streaming" && part.inputText)
 		return <Terminal text={part.inputText} />;

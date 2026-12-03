@@ -1,5 +1,3 @@
-// Drizzle on the Neon HTTP driver (one-shot queries, no pool), over the same schema
-// the backend migrates (@repo/shared/schema).
 import { neon } from "@neondatabase/serverless";
 import type { Db } from "@repo/shared/db";
 import * as schema from "@repo/shared/schema";
@@ -13,10 +11,8 @@ export function db(): Db {
 	return client;
 }
 
-/** The same client with neon-http's own API (`batch`: several writes as one). */
 export const httpDb = () => db() as NeonHttpDatabase<typeof schema>;
 
-/** The signed-in app user behind a session's auth, or null (TUI, OIDC callers). */
 export function appUserId(
 	auth: { authenticator: string; principalId: string } | null | undefined,
 ): string | null {

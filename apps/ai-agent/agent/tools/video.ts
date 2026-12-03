@@ -1,7 +1,4 @@
-// Text → video through OpenRouter's async video API (docs: guides/overview/multimodal/
-// video-generation): submit, poll until completed, download. A workflow tool, so the
-// waits between polls hold no compute (eve docs: tools/workflows). The video goes
-// straight to R2 as a download card, like the media tool's results. Paid: Ask mode confirms each call (agent.ts), 3 per user per day.
+// Paid: Ask mode confirms each call (agent.ts), 3 per user per day.
 import { pickMediaModel } from "@repo/shared/models";
 import {
 	defineDynamic,
@@ -46,8 +43,7 @@ const tool = defineWorkflowTool({
 	},
 });
 
-// Returns errors instead of throwing: a thrown step retries, and a retried submit
-// would pay for a second video.
+// Return errors, don't throw: a retried submit pays for a second video.
 async function submit(
 	ctx: WorkflowStepToolContext,
 	input: Input,

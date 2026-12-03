@@ -1,6 +1,4 @@
-// Re-encrypts every saved provider key with the current PROVIDER_KEY_SECRET, after a
-// rotation (see masterKey in @repo/shared/providers). Safe to run twice.
-//   cd apps/backend && bun run providers:reseal
+// Re-encrypt provider keys after a PROVIDER_KEY_SECRET rotation; idempotent.
 import { decryptKey, encryptKey } from "@repo/shared/providers";
 import { userProviderKey } from "@repo/shared/schema";
 import { and, eq } from "drizzle-orm";
@@ -21,7 +19,8 @@ for (const r of rows) {
 				),
 			);
 	} catch {
-		failed++; // opened by neither key: left as is, the user must save it again
+		// Opened by neither key: the user must save it again.
+		failed++;
 		console.error(`can't open ${r.provider} for user ${r.userId}`);
 	}
 }

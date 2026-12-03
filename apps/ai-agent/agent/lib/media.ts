@@ -1,9 +1,6 @@
-// Shared by the media tools: OpenRouter calls with a timeout and retries, and the
-// per-user daily quotas (counted before each call, PLAN.md rule 3).
 import { DAY_MS, overLimit } from "@repo/shared/rate-limit";
 import { db } from "./db";
 
-/** POST to OpenRouter (GET without a body); 429 and 5xx are retried up to 3 tries with backoff. */
 export async function openrouter(
 	path: string,
 	body?: unknown,
@@ -25,8 +22,6 @@ export async function openrouter(
 	}
 }
 
-// Per user per day: images, videos and music by count, speech and transcription by
-// seconds (PLAN.md Phase D rule 3).
 const QUOTA = {
 	image: 20,
 	video: 3,
@@ -35,15 +30,12 @@ const QUOTA = {
 	transcribe: 60 * 60,
 };
 
-/** Counts `amount` now; true when that puts the user over today's quota. */
 export const overQuota = (
 	userId: string,
 	kind: keyof typeof QUOTA,
 	amount: number,
 ) => overLimit(db(), `media:${kind}:${userId}`, QUOTA[kind], DAY_MS, amount);
 
-// Which image models take an image as input (OpenRouter's public list, its
-// architecture.input_modalities): only those can edit. One fetch a day per process.
 // shortcut: per instance, like the web picker's daily copy.
 let editors: { at: number; ids: Promise<Set<string> | null> } | undefined;
 async function imageEditors() {
@@ -68,15 +60,15 @@ async function imageEditors() {
 					);
 				})
 				.catch(() => {
-					editors = undefined; // try again on the next edit
+					editors = undefined;
 					return null;
 				}),
 		};
 	return editors.ids;
 }
 
-/** False only when OpenRouter's list says this model can't take an image. */
 export async function canEditImages(model: string) {
 	const ids = await imageEditors();
-	return !ids || ids.has(model); // list unavailable: let OpenRouter decide
+	// List unavailable: let OpenRouter decide.
+	return !ids || ids.has(model);
 }

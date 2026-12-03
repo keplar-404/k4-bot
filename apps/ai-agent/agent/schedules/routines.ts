@@ -1,6 +1,3 @@
-// Routines plug-in: one fixed schedule starts every routine that is due. The routine
-// table is the source of truth (the web edits it); this only reads due rows. Every 15
-// minutes: Vercel Hobby's limit, and rare enough that Neon can still sleep in between.
 // shortcut: runs start up to 15 min after their time; use "*/5" on Vercel Pro if that matters.
 import { nextRun, routine } from "@repo/shared/routines";
 import { and, eq, isNotNull, lte } from "drizzle-orm";
@@ -27,8 +24,7 @@ export default defineSchedule({
 			)
 			.limit(BATCH);
 		for (const r of due) {
-			// Claim it: move nextRunAt on only while it is still due, so a run starts once
-			// even when two dispatchers overlap.
+			// Claim only while still due, so overlapping dispatchers start it once.
 			const [claimed] = await db()
 				.update(routine)
 				.set({ nextRunAt: nextRun(r, now) })

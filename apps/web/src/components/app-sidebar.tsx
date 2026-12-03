@@ -24,7 +24,6 @@ import {
 import { NewAgentButton } from "@/features/agents/new-agent";
 import { RoutinesGroup } from "@/features/routines/routines-group";
 
-// One highlight glides between the sidebar's items on hover.
 const MENU_ITEMS =
 	"[data-sidebar=menu-button],[data-slot=sidebar-menu-sub-button]";
 
@@ -53,7 +52,6 @@ export function AppSidebar({
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 					<NewAgentButton />
-					{/* Collapsed: the search box becomes an icon that opens the sidebar on it. */}
 					<SidebarMenuItem className="hidden group-data-[collapsible=icon]:block">
 						<SidebarMenuButton
 							tooltip="Search"
@@ -70,7 +68,6 @@ export function AppSidebar({
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 				</SidebarMenu>
-				{/* ponytail: static for now; filter the cached chat list when search ships. */}
 				<div className="relative group-data-[collapsible=icon]:hidden">
 					<SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" />
 					<SidebarInput

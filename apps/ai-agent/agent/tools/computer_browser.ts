@@ -1,6 +1,3 @@
-// The Browser Use harness on the user's computer: Python run against the agent's own
-// Chrome (lib/browser.ts adds parallel slots, shared logins and the visible tab).
-// For everyday steps the simpler `browser` tool is easier; this one is for the rest.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { runBrowser } from "../lib/browser";

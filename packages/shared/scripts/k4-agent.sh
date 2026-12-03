@@ -1,14 +1,5 @@
 #!/bin/bash
-# k4-agent NAME: one agent's own desktop on the user's computer. Run as root.
-# Creates (once) and starts (if stopped) everything that agent uses, apart from every
-# other agent: a Linux user NAME with its own home, X display :N, XFCE on its own D-Bus
-# session (Cua Driver reads AT-SPI on that bus), x11vnc + noVNC for the live view,
-# Chrome with its own CDP port and profile, and its own Cua Driver daemon.
-# Prints N. Ports: VNC 5900+N (shown through the computer's one token-checked
-# websockify on 6080), Chrome CDP 9222+N. At most K4_MAX_AGENTS
-# desktops run at once; the least recently used one gives up its slot.
-# Commands then run as the agent with: runuser -u NAME -- bash -c '. /home/NAME/.k4env; CMD'
-#   k4-agent --peek NAME   prints N if NAME has a desktop, nothing otherwise.
+# Usage: k4-agent NAME (prints display N) | k4-agent --peek NAME
 set -euo pipefail
 
 peek=0
@@ -31,9 +22,7 @@ else
 		grep -qsx "$i" "$state"/a* || { n=$i; break; }
 	done
 	if [ -z "$n" ]; then
-		# All slots taken: stop the least recently used idle agent's desktop and reuse
-		# its display. Its Linux user and files stay; its desktop restarts when next
-		# used. An agent with a command running (runOnComputer's /tmp/k4-*.sh) is busy.
+		# All slots taken: evict the least recently used idle agent.
 		old=""
 		for f in $(ls -tr "$state"/a*); do
 			pgrep -u "$(basename "$f")" -f '^bash /tmp/k4-' >/dev/null || { old=$f; break; }
@@ -46,32 +35,28 @@ else
 	echo "$n" >"$state/$name"
 fi
 [ "$peek" = 1 ] && { echo "$n"; exit 0; }
-touch "$state/$name" # last use, for future cleanup
+touch "$state/$name"
 
 home=/home/$name
 if ! id -u "$name" >/dev/null 2>&1; then
 	useradd -m -s /bin/bash -G k4 "$name"
 	ln -s /home/shared "$home/Shared"
 	mkdir -p "$home/.vnc"
-	cp /home/user/.vnc/passwd "$home/.vnc/passwd" # same view password as the computer
+	cp /home/user/.vnc/passwd "$home/.vnc/passwd"
 	chown -R "$name:$name" "$home/.vnc"
 fi
 
-# Every agent (and the user) can read every agent's home, like one shared computer;
-# each writes only its own. Re-applied each run, so older homes catch up.
 chgrp k4 "$home" /home/user && chmod 750 "$home" /home/user
-# Shared browser logins (cookies), merged by the browser tool after each use.
 install -d -m 2770 -g k4 /home/shared/.k4
 
 as() { runuser -u "$name" -- "$@"; }
-# Detached, with no handle on this script's output (or the caller waits for it).
+# Detached, or the caller waits on this script's output.
 bg() { setsid -f runuser -u "$name" -- bash -c ". $home/.k4env; exec $1" </dev/null >>"$home/.k4-$2.log" 2>&1 9>&-; }
 up() { as pgrep -u "$name" -f "$1" >/dev/null 2>&1; }
 
 if ! up "Xvfb :$n "; then
 	setsid -f runuser -u "$name" -- Xvfb ":$n" -screen 0 1280x800x24 -nolisten tcp </dev/null >/dev/null 2>&1 9>&-
 	for _ in $(seq 1 50); do [ -S "/tmp/.X11-unix/X$n" ] && break; sleep 0.1; done
-	# A fresh D-Bus session per X server: XFCE, apps and Cua Driver all join it.
 	as env DISPLAY=":$n" dbus-launch --sh-syntax </dev/null >"$state/.bus-$n" 2>/dev/null 9>&-
 	bus=$(grep DBUS_SESSION_BUS_ADDRESS "$state/.bus-$n")
 	cat >"$home/.k4env" <<EOF

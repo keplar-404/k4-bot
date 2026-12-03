@@ -1,7 +1,3 @@
-// Chat agents plug-in: the Admin chat's agent lists or searches the user's chat agents
-// (the sidebar's Recent chats: not the Admin chat, not routine runs), so it can find
-// one by name or instructions and pass its id to delete_agent. One Neon read a call.
-// Delete this file and nothing else breaks.
 import { chat } from "@repo/shared/schema";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { defineTool } from "eve/tools";
@@ -22,7 +18,7 @@ const tool = defineTool({
 	async execute({ query }, ctx) {
 		const userId = await adminUser(ctx.session.auth.current);
 		if (!userId) return { error: "Only the Admin chat can manage agents." };
-		// % and _ are wildcards in ILIKE: the query matches as plain text.
+		// Escape ILIKE wildcards so the query matches as plain text.
 		const like = query ? `%${query.replace(/[\\%_]/g, "\\$&")}%` : undefined;
 		const rows = await db()
 			.select({
@@ -36,7 +32,7 @@ const tool = defineTool({
 				and(
 					eq(chat.userId, userId),
 					eq(chat.admin, false),
-					// Routine runs have their own history (routines.ts), as in the sidebar.
+					// Routine runs have their own history (routines.ts).
 					sql`not exists (select 1 from user_routine_run r where r.chat_id = ${chat.id})`,
 					like
 						? or(ilike(chat.title, like), ilike(chat.instructions, like))

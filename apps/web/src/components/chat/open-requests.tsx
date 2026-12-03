@@ -26,12 +26,8 @@ import {
 import { api } from "@/lib/api";
 
 type Answers = Parameters<UseEveAgentReturn["respond"]>[0];
-// Rejects when eve refused the answer, so the card can be answered again.
 type Answer = (answers: Answers) => Promise<unknown> | undefined;
 
-// What the agent is waiting on (eve human-in-the-loop: approvals, questions, budget
-// prompts, sign-ins), pinned above the prompt bar. eve owns the state: a request
-// stays here until eve settles it.
 export function OpenRequests({
 	view,
 	onAnswer,
@@ -58,8 +54,6 @@ export function OpenRequests({
 	);
 }
 
-// A tool call waiting for the user's OK: one click answers (no radio + Send). eve's
-// text is "Approve <tool>?"; the call's input is shown, folded, so the user can check it.
 function Approval({
 	request: { interactionId, request, call },
 	onAnswer,
@@ -126,8 +120,6 @@ function Approval({
 	);
 }
 
-// Approvals, questions and budget prompts all carry a prompt and options, so one
-// shadcn Questionnaire renders them. A typed answer goes as text when allowed.
 function Question({
 	request: { interactionId, request, call },
 	onAnswer,
@@ -137,8 +129,6 @@ function Question({
 }) {
 	const options = request.options ?? [];
 	const freeform = request.allowFreeform || options.length === 0;
-	// The card stays until eve settles the request on the stream, which can lag;
-	// meanwhile show that the answer is on its way and block a second send.
 	const [sending, setSending] = useState(false);
 	return (
 		<Questionnaire
@@ -170,7 +160,6 @@ function Question({
 				{request.title && (
 					<QuestionnaireDescription>{request.prompt}</QuestionnaireDescription>
 				)}
-				{/* eve's approval text is only "Approve <tool>?": show what the call would do. */}
 				{call?.input != null && (
 					<CodeBlock size="sm">
 						<CodeBlockContent wrap className="max-h-64">
@@ -207,7 +196,6 @@ function Question({
 	);
 }
 
-// eve's sign-in for a connection: the user follows the link, eve resumes on its callback.
 function SignIn({ request: { request } }: { request: Interaction }) {
 	const s = request.signIn;
 	return (
@@ -228,9 +216,6 @@ function SignIn({ request: { request } }: { request: Interaction }) {
 	);
 }
 
-// The connect_app tool's question: the agent waits until the app is connected.
-// Connect goes to Composio's page in this tab and back here; a card that finds the
-// app connected answers "connected", and the tool checks again before it goes on.
 function ConnectApp({
 	request: { interactionId, call },
 	onAnswer,
@@ -247,13 +232,13 @@ function ConnectApp({
 		connected: boolean;
 	}>();
 	const [busy, setBusy] = useState(false);
-	// One answer per request, even when React runs the check effect twice in dev.
+	// Guards against React running the check effect twice in dev.
 	const answered = useRef(false);
 	const answer = (optionId: "connected" | "cancel") => {
 		if (answered.current) return;
 		answered.current = true;
 		onAnswer([{ interactionId, optionId }])?.catch(() => {
-			answered.current = false; // refused: allow another try
+			answered.current = false;
 		});
 	};
 
@@ -266,8 +251,6 @@ function ConnectApp({
 				const a = await res.json();
 				setApp(a);
 				if (!a.connected) return;
-				// The chat may still be resuming its stream (eve refuses answers until
-				// then): try again for a few seconds.
 				const tryAnswer = (left: number) => {
 					answered.current = true;
 					onAnswer([{ interactionId, optionId: "connected" }])?.catch(() => {
@@ -290,8 +273,6 @@ function ConnectApp({
 		else setBusy(false);
 	}
 
-	// Nothing until the check answers, and nothing once the app is connected: the agent
-	// is about to continue, so a Connect card would only flash.
 	if (!app || app.connected) return null;
 	const name = app.name;
 	return (

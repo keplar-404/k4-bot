@@ -1,7 +1,6 @@
 import { ForbiddenError } from "eve/channels/auth";
 
-// eve adds no per-session access list, so this is the only lock on a conversation.
-// New sessions have no owner yet. If the lookup fails we cannot tell, so we refuse.
+// The only lock on a conversation; refuse if the lookup fails.
 export async function assertSessionOwner(
 	lookup: () => Promise<string | null>,
 	userId: string,

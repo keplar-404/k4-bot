@@ -8,3 +8,11 @@ In repositories indexed by CodeGraph (a `.codegraph/` directory exists at the re
 
 If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is the user's decision.
 <!-- CODEGRAPH_END -->
+
+## Project context (read first)
+
+1. `PROJECT.md` is the short, current overview of K4: features, folders, what's done and not done. Read it before reviewing or changing code.
+2. Feature details: `docs/docs/features/` (index `features/README.md`). Architecture, DB, security: `docs/docs/architecture/`.
+3. **Before any review or audit**, read `docs/docs/audits/settled-findings.md`. Don't report anything listed there unless the code it names has changed.
+4. The big docs can lag the code. Check the code before calling a doc's "bug" current.
+5. When a finding turns out to be by design or gets fixed, add it to `settled-findings.md` in the same change. When a feature changes, update `PROJECT.md` and its feature doc.

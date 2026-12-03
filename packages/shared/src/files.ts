@@ -1,11 +1,7 @@
-// One file policy for the agent (share_file, media) and the backend (download, chat
-// delete). Files live in R2 under their owner and chat: the key prefix is the owner
-// check, so there is no file table.
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 export const FILE_URL_TTL_SECONDS = 5 * 60;
 
-// Anything outside this list is refused before a URL is signed; octet-stream stays
-// allowed for files that `file --mime-type` can't name.
+// octet-stream stays allowed for files `file --mime-type` can't name.
 export const ALLOWED_FILE_TYPES = new Set([
 	"application/json",
 	"application/msword",
@@ -43,8 +39,6 @@ export const ALLOWED_FILE_TYPES = new Set([
 	"video/x-matroska",
 ]);
 
-// Extension -> type, for files on the agent's computer (it has no `file` command, and
-// its Python 3.10 doesn't know newer types such as .webp).
 const TYPES: Record<string, string> = {
 	json: "application/json",
 	pdf: "application/pdf",
@@ -80,14 +74,12 @@ const TYPES: Record<string, string> = {
 	webm: "video/webm",
 	mkv: "video/x-matroska",
 };
-/** A file's type from its name; unknown extensions are octet-stream. */
 export const typeOf = (name: string) =>
 	TYPES[name.split(".").pop()?.toLowerCase() ?? ""] ??
 	"application/octet-stream";
 
 export type FileMetadata = { name: string; type: string; size: number };
 
-/** Strip directories and control characters: `name` is only a display label. */
 export function cleanFileName(value: unknown): string | null {
 	if (typeof value !== "string") return null;
 	const name = value
@@ -98,15 +90,13 @@ export function cleanFileName(value: unknown): string | null {
 	return name && name.length <= 255 ? name : null;
 }
 
-/** Where a chat's files live; deleting the chat deletes this prefix. */
 export const chatPrefix = (userId: string, chatId: string) =>
 	`u/${encodeURIComponent(userId)}/c/${encodeURIComponent(chatId)}/`;
 
-/** Unguessable, and scoped to one user and one chat. */
 export const fileKey = (userId: string, chatId: string, name: string) =>
 	`${chatPrefix(userId, chatId)}${crypto.randomUUID()}/${encodeURIComponent(name)}`;
 
-/** Only the owner's own keys, with no way to climb out of their prefix. */
+// The key prefix is the owner check (no file table), so block climbing out of it.
 export const ownsKey = (userId: string, key: string) =>
 	key.startsWith(`u/${encodeURIComponent(userId)}/c/`) &&
 	!key.includes("..") &&

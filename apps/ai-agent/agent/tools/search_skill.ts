@@ -1,5 +1,3 @@
-// Finds lines in one skill's text files, so the model reads only the part it needs
-// (then read_skill_file around a match). Only the signed-in user's own skills.
 import { SKILL_NAME } from "@repo/shared/skills";
 import { defineTool } from "eve/tools";
 import { z } from "zod";

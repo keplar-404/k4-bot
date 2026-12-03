@@ -1,5 +1,3 @@
-// A shell on the user's own cloud computer (lib/computer.ts). Each call is its own
-// process, so parallel chats never get in each other's way.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { onComputer } from "../lib/computer";

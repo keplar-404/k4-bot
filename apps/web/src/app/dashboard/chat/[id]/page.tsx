@@ -1,7 +1,6 @@
 import { SavedChat } from "@/components/chat/saved-chat";
 
-// The chat loads in the browser behind ChatSkeleton, not in a streamed server
-// <Suspense>: those can stay hidden and unhydrated (Next.js #94750).
+// No streamed <Suspense>: it can stay unhydrated (Next.js #94750).
 export default async function ChatPage({
 	params,
 }: {

@@ -20,3 +20,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 This repo is indexed by CodeGraph (`.codegraph/`). For any code in `apps/` or `packages/`, use the `codegraph_explore` MCP tool first: to find, read, or understand code, and before every edit (it returns the verbatim source plus callers and blast radius). Do not grep, `sed`, or `cat` project source instead.
 
 Use the terminal only for what CodeGraph does not index: `node_modules` (library code and types), config files, docs, and git. If the MCP tool is unavailable, run `codegraph explore "<query>"` in the shell.
+
+## Project context
+
+- `PROJECT.md` — short, current overview (features, folders, done / not done). Read first.
+- `docs/docs/README.md` — docs hub; feature details in `docs/docs/features/`.
+- Before a review or audit: `docs/docs/audits/settled-findings.md` lists what is by design or already fixed. Don't re-report those.
+- Docs can lag the code: verify a listed bug in code before acting on it. Keep `PROJECT.md`, the feature doc and `settled-findings.md` updated in the same change as the code.

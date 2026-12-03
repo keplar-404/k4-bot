@@ -22,7 +22,6 @@ test("a key decrypts only for the same user and provider", () => {
 	expect(decryptKey("u1", "openai", sealed)).toBe("sk-test-123");
 	expect(() => decryptKey("u2", "openai", sealed)).toThrow();
 	expect(() => decryptKey("u1", "anthropic", sealed)).toThrow();
-	// Two encryptions of the same key differ (fresh IV).
 	expect(encryptKey("u1", "openai", "k")).not.toBe(
 		encryptKey("u1", "openai", "k"),
 	);
@@ -36,14 +35,12 @@ test("refs resolve only to catalog models", () => {
 	expect(parseRef(modelRef(p.id, "not-a-model"))).toBeNull();
 	expect(parseRef("byok:nope/x")).toBeNull();
 	expect(parseRef("anthropic/claude-sonnet-5.5")).toBeNull();
-	// Unknown refs fall back to the free built-in model, like findModel.
 	expect(resolveModel("byok:nope/x").id).toBe(defaultModelId);
 	expect(resolveModel(modelRef(p.id, m.id)).contextWindow).toBe(
 		m.contextWindow,
 	);
 });
 
-// The agent can only build providers it has an adapter for, and eve rejects other efforts.
 test("the catalog only uses adapted packages and eve's efforts", () => {
 	expect(catalog.length).toBeGreaterThan(0);
 	for (const p of catalog) {
@@ -95,7 +92,7 @@ test("vertex takes only a service account's email and key", () => {
 		location: "us-central1",
 		project: "my-project-1",
 	});
-	// An external-account file would make Google's library read files or call URLs.
+	// external_account files would make Google's library read files.
 	const ext = {
 		type: "external_account",
 		credential_source: { file: "/etc/passwd" },

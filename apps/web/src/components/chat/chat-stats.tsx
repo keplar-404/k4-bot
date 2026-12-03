@@ -11,9 +11,6 @@ import {
 
 const fmt = new Intl.NumberFormat("en", { notation: "compact" });
 
-// One line under the prompt bar. eve folds the stream into the view, so every
-// number is a selector read: turns, model runs (steps), session usage, and the
-// last run's input against the chosen model's window.
 export function ChatStats({
 	view,
 	contextWindow,
@@ -74,7 +71,6 @@ export function ChatStats({
 			)}
 			{context !== undefined && (
 				<span className="flex items-center gap-1.5" title="Context used">
-					{/* A ring that fills with the context used; pathLength makes the dash a percent. */}
 					<svg aria-hidden viewBox="0 0 16 16" className="size-3 -rotate-90">
 						<circle
 							cx="8"

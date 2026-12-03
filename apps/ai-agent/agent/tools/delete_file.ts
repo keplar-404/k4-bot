@@ -1,6 +1,3 @@
-// Deletes one of the user's files from the cloud (R2), when the user asks: a file
-// they attached or one the agent shared. Files on the computer are removed with
-// computer_shell.
 import { ownsKey } from "@repo/shared/files";
 import { deleteFile } from "@repo/shared/r2";
 import { defineDynamic, defineTool } from "eve/tools";

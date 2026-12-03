@@ -1,19 +1,15 @@
-// Reading the signed-in user's skills, for the skill tools. Skills stay in R2 and are
-// never copied to the computer: the model reads them through these tools only. Every
-// lookup starts from the caller's verified user id, never from model input.
+// Every lookup starts from the verified user id, never model input.
 import { getText } from "@repo/shared/r2";
 import { getSkill } from "@repo/shared/skills";
 import { appUserId, db } from "./db";
 
 type Ctx = { session: { auth: { current: Parameters<typeof appUserId>[0] } } };
 
-/** At most this much text goes back per call; the model asks for more by line. */
 export const MAX_LINES = 400;
 export const MAX_CHARS = 40_000;
 
 type Skill = NonNullable<Awaited<ReturnType<typeof getSkill>>>;
 
-/** The caller's skill and, if `path` is given, that file's entry. */
 export async function mySkill(
 	ctx: Ctx,
 	name: string,
@@ -38,7 +34,6 @@ export const isText = (type: string) => !type.startsWith("image/");
 export const readText = (prefix: string, path: string) =>
 	getText(prefix + path);
 
-/** Lines from..from+count of a text (1-based), capped at MAX_CHARS. */
 export function lines(text: string, from = 1, count = MAX_LINES) {
 	const all = text.split("\n");
 	const start = Math.max(1, from);

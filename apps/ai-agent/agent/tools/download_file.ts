@@ -1,6 +1,3 @@
-// Copies a file the user attached (R2) onto the agent's computer, when the agent
-// decides it needs it there. The model already sees the file; this moves the bytes,
-// straight R2 → computer.
 import { cleanFileName, ownsKey } from "@repo/shared/files";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";

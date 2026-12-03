@@ -1,6 +1,5 @@
 "use client";
 
-// Routines plug-in: the Repeat choice and how a routine's timing reads.
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 export const REPEATS = [
@@ -45,7 +44,6 @@ export function RepeatPicker({
 	);
 }
 
-/** "Weekdays at 09:00", "Once on 2026-12-01 at 09:00". */
 export function describeTiming(r: { startAt: string; repeat: Repeat }) {
 	const [date, time] = r.startAt.split("T");
 	if (r.repeat === "once") return `Once on ${date} at ${time}`;

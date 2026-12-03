@@ -1,6 +1,3 @@
-// Runs one tool of the user's own MCP server (Settings > Custom connectors) through
-// Composio, by the connector's name: no tool search. instructions/mcp.ts lists the
-// picked connectors' tools and inputs. Only the signed-in user's own connectors.
 import { listMcp, toolkitTools } from "@repo/shared/mcp";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
@@ -27,8 +24,6 @@ const tool = defineTool({
 			return {
 				error: `No connector named ${connector}. The user can add it in Settings > Custom connectors.`,
 			};
-		// A tool of this connector's toolkit only. Checked against its real list: a prefix
-		// check would also pass CUSTOM_DEEPWIKI_X…'s tools for CUSTOM_DEEPWIKI.
 		const tools = await toolkitTools(row.slug).catch(() => []);
 		if (!tool)
 			return tools.length
@@ -40,6 +35,7 @@ const tool = defineTool({
 								? "No tools could be read from this server."
 								: `No tools yet: it may not be connected (call connect_app with app ${row.slug.toLowerCase()}).`,
 					};
+		// Exact list check: a prefix match would pass sibling connectors' tools.
 		if (!tools.some((t) => t.slug === tool.toUpperCase()))
 			return { error: `${tool} isn't a tool of @${connector}.` };
 		const { Composio } = await import("@composio/core");

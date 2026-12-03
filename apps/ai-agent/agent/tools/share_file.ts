@@ -1,5 +1,3 @@
-// Gives the user a file from the agent's computer as a download card. The computer
-// uploads it straight to R2 (lib/files.ts); no bytes pass through this process.
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { fromComputer } from "../lib/files";

@@ -2,6 +2,8 @@
 
 > **Note (2026-11-29):** `FEATURES.md` no longer exists. Findings were re-checked against code on 2026-11-30: still open, except backend F-1 (presign TTL), fixed in `packages/shared/src/r2.ts` with `r2.test.ts`.
 
+**Start with [settled-findings.md](./settled-findings.md):** findings that are by design or already fixed. Do not re-report them.
+
 This section preserves audit findings from prior code-audit passes. Audits are historical evidence and should be revalidated before treating a finding as current.
 
 ## Status Labels

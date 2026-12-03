@@ -19,21 +19,18 @@ import { skills } from "./skills";
 import { terminal } from "./terminal";
 import { transcribe } from "./transcribe";
 
-// Chained so the RPC client gets one inferred AppType (hono.dev/docs/guides/rpc).
-// Order follows the hono-middleware skill: id, log, security headers, CORS, routes.
 const small = bodyLimit({ maxSize: 64 * 1024 });
 // A skill upload: 10 MB of files (skills.ts checks the real limits) plus form overhead.
 const skillUpload = bodyLimit({ maxSize: 11 * 1024 * 1024 });
 
+// Chained so the RPC client gets one inferred AppType (hono.dev/docs/guides/rpc).
+// Order follows the hono-middleware skill: id, log, security headers, CORS, routes.
 const app = new Hono()
 	.use(requestId())
 	.use(logger())
 	.use(secureHeaders())
-	// gzip for JSON and text over 1 KB (chat history is the big one). Hono skips
-	// event streams, images, websocket upgrades and anything already encoded.
 	.use(compress())
-	// zValidator's default 400 sends zod's whole error, regexes and limits included.
-	// Send which fields were wrong, nothing more.
+	// Hide zod's full error (regexes, limits); report only bad fields.
 	.use(async (c, next) => {
 		await next();
 		if (c.res.status !== 400) return;
@@ -52,8 +49,7 @@ const app = new Hono()
 		];
 		c.res = c.json({ error: "Invalid request.", fields }, 400);
 	})
-	// The largest real body is an 8,000-character memory note; refuse anything far bigger.
-	// Audio for the mic has its own 1 MB limit (transcribe.ts).
+	// Largest real body is an 8,000-char memory note.
 	.use((c, next) =>
 		c.req.path === "/api/transcribe"
 			? next()
@@ -80,7 +76,6 @@ const app = new Hono()
 	.route("/api/terminal", terminal)
 	.route("/api/transcribe", transcribe)
 	.get("/", (c) => c.text("ok"))
-	// Always JSON, never a stack trace; the request id in the log matches X-Request-Id.
 	.notFound((c) => c.json({ error: "Not found" }, 404))
 	.onError((err, c) => {
 		if (err instanceof HTTPException) return err.getResponse();

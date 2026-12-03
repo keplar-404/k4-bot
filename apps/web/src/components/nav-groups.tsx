@@ -30,8 +30,7 @@ import {
 	SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
 
-// ponytail: static placeholder (and static highlight/shortcut hints), replace with a
-// groups table + chat.groupId when groups ship.
+// shortcut: static placeholder groups, replace when groups ship.
 const GROUPS = [
 	{
 		name: "Launch day",
@@ -99,7 +98,6 @@ const GROUPS = [
 	},
 ];
 
-// The small square icon tile from the design.
 function Tile({ icon: Icon, tile }: { icon: typeof CrownIcon; tile: string }) {
 	return (
 		<span
