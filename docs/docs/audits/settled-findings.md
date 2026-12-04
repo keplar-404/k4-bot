@@ -15,6 +15,8 @@ Last checked against code: 2026-12-03.
 | 7 | Admin-tool and agent-tool rate limits are in memory | By design | No Neon write per call, so a looping model can't cost DB writes. Per instance only. | `tools/*_agent.ts` |
 | 8 | `create_agent` check-then-insert race | Known, accepted | Marked `shortcut` in code. | `tools/create_agent.ts` |
 | 9 | VNC password in the live-view URL, no paid-model spend limit, no CI, few route tests, in-memory caches per instance | Known limits | Listed in `PROJECT.md` section 3. | `PROJECT.md` |
+| 10 | Group members run as helpers of the group chat, not as their own sessions | By design | Reuses the chat UI, cache, right panel and helper rows. Members keep a group memory through `taskId`; member-to-member messages are relayed by the Admin. The helper's memory tools write to the group chat's memory, not the member's. | `apps/ai-agent/agent/instructions/group.ts` |
+| 11 | A group host is told its name is the chat title (`instructions/chat.ts`) | By design, overridden | `instructions/group.ts` says the host is "Admin" and to ignore that line, so `chat.ts` stays untouched. | `apps/ai-agent/agent/instructions/group.ts` |
 
 ## Still open (minor)
 

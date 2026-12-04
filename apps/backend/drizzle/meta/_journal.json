@@ -141,6 +141,13 @@
       "when": 1796145779726,
       "tag": "0019_chat_memory",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796407131548,
+      "tag": "0020_agent_groups",
+      "breakpoints": true
     }
   ]
 }

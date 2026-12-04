@@ -503,7 +503,7 @@ Definitions: "control" is only a client flag (section 4). The backend and the ag
 1. **Per-chat Linux user**: `agentName(sessionId)`; chat delete -> `removeChatUsers` (if computer on) else the hourly `maybeSweep` removes users whose session belongs to no chat (30 min grace, skips users running `bash /tmp/k4-*`).
 2. **Eve skills vs user skills**: `browser-use`/`cua-driver` are bundled eve skills; user skills (`load_skill`) are read from R2 and never put on the computer.
 3. **Tool-name coupling**: the web decides "computer step" by name (`computer_*`, `browser`, `app` in `chat.tsx`); the agent's Ask gating uses the `computer_*` prefix plus `browser`, `app` in `WRITE_TOOLS`. Renaming a tool requires changing both sides.
-4. **Helpers**: each has its own desktop; the panel shows only the main chat's; limit 4 desktops vs up to 6 agents (main + 5 helpers).
+4. **Helpers**: each has its own desktop; the panel shows only the main chat's; limit 4 desktops vs up to 11 agents in the Admin chat or a group (main + 10 helpers; 2 in a normal chat).
 5. **The panel does not poll**; stale URLs are possible (15-minute tokens, sandbox replacement).
 6. **VNC password in URL** and **client-only view-only** (4.10).
 7. **Retry-once** can double-run a timed-out command (1.2).

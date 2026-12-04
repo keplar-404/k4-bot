@@ -48,7 +48,7 @@ Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth
      - Files (`lib/files.ts`): `share_file` (computer → R2 download card), `download_file` (attachment → the computer), `delete_file` (R2), `view_file` (look at an image or PDF; text-only models get a description from a vision model, `visionModels`).
      - Media (`lib/media.ts`: OpenRouter with retries, daily quotas): `media` (image, image edit, speech, transcribe, music), `video` (workflow tool: submit, poll every 15 s up to 20 min, save). Results go to `~/Media` on the computer.
      - Skills: `find_skill`, `load_skill`, `read_skill_file`, `search_skill` (from R2; max 400 lines / 40,000 chars per read).
-     - Helpers: `agent` (eve's sub-agent tool; at most 5 at once, `lib/helpers.ts`; rules in `instructions/subagents.md`; files exchanged in `/home/shared`).
+     - Helpers: `agent` (eve's sub-agent tool; at most 1 at once, 10 in the Admin chat and groups, `lib/helpers.ts`; rules in `instructions/subagents.md`; files exchanged in `/home/shared`).
      - Admin chat only (`lib/admin.ts`): `list_agents`, `create_agent`, `edit_agent`, `delete_agent` (`docs/docs/features/admin-chat-agents-memory.md`).
      - Routines: `routine`, `routine_steps`, `routine_auto_ok`, `request_approval`; also `time`, `calculate`, `use_connector`.
      - Disabled with `disableTool()`: `bash`, `read_file`, `write_file`, `edit_file` (computer tools replace them).
@@ -91,10 +91,11 @@ Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth
 20. UI redesign (2026-11-25): chat interface and settings.
 21. Model providers + BYOK (2026-11-25): ~50 providers; the user's keys sealed in `user_provider_key` (`apps/backend/src/providers.ts`). Doc: `docs/docs/features/model-providers-byok.md`.
 22. Routines (2026-11-28): scheduled agent runs (`user_routine`, `user_routine_run`, `user_routine_approval`; once/daily/weekdays/weekly/monthly; max 10 per user). Each run is its own chat, hidden from Recent; actions wait as drafts for approval (7 days). Backend `routines.ts`, agent `channels/routines.ts` + `schedules/routines.ts`, web `features/routines/`. Doc: `docs/docs/features/routines-scheduling.md`.
-23. Helpers (sub-agents) (2026-11-28): eve's `agent` tool, max 5 at once.
+23. Helpers (sub-agents) (2026-11-28): eve's `agent` tool, max 1 at once (10 for the Admin chat and groups, changed 2026-12-05).
 24. Chat agents (2026-11-30): every chat has a name, instructions (`chat.instructions`) and, since 2026-12-03, its own memory (`chat.memory`). `@<chat>` in the prompt asks another chat's agent through a helper (max 3). Slash commands inline, `/compact`. Doc: `docs/docs/features/chat-agent-mentions.md`.
 25. Admin chat (2026-12-01): one per user (`chat.admin`), can't be deleted; the only chat with `list/create/edit/delete_agent`. `/clear` wipes a chat's history, files and session but keeps the chat. Doc: `docs/docs/features/admin-chat-agents-memory.md`.
-26. Migrations now `0000`–`0019`.
+26. Agent groups (2026-12-05): a group is a normal chat plus members (`user_group`, `user_group_member`). It opens with the same chat screen, prompt bar and right panel; the Admin hosts it and runs members as named helpers. Doc: `docs/docs/features/agent-groups.md`.
+27. Migrations now `0000`–`0020`.
 
 ## 3. Not done yet
 

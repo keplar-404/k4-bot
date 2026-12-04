@@ -48,7 +48,7 @@ Checked in this order:
 
 1. `routineGate(ctx)` (`apps/ai-agent/agent/lib/routine.ts`): for `use_connector` and Composio execute calls inside a routine run, denies actions that need the user and tells the model to call `request_approval`.
 2. `modeOf(session)` (`apps/ai-agent/agent/lib/mode.ts`; unknown counts as Ask). In Plan mode, anything outside `PLAN_TOOLS` and eve's own `eve__*` tools is denied. This is a backstop: `notInPlan` already hides those tools.
-3. For `agent` (helper sub-agents), `helperSlot(callId)` (`apps/ai-agent/agent/lib/helpers.ts`) denies when 5 helpers are already working, and otherwise records the call (freed by `hooks/helpers.ts`).
+3. For `agent` (helper sub-agents), `helperSlot(callId)` (`apps/ai-agent/agent/lib/helpers.ts`) denies when the chat's limit is reached (1 helper in a normal chat, 10 in the Admin chat or a group), and otherwise records the call (freed by `hooks/helpers.ts`).
 4. In Ask mode, `computer_*` tools, `WRITE_TOOLS` and any connection tool ending in `COMPOSIO_MULTI_EXECUTE_TOOL` return `"user-approval"`.
 5. Everything else is allowed.
 

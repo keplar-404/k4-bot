@@ -1,5 +1,6 @@
 "use client";
 
+import { AS_MEMBER } from "@repo/shared/groups-input";
 import { agentCallActivity } from "eve/client";
 import type { EveMessage, EveToolPart, UseEveAgentReturn } from "eve/react";
 import { BotIcon, LoaderCircleIcon, MessageSquareTextIcon } from "lucide-react";
@@ -127,7 +128,12 @@ export function SubagentRow({
 						)}
 					</TraceIcon>
 					<TraceTitle>
-						{typeof input.taskId === "string" ? "Helper (follow-up)" : "Helper"}
+						{/* In a group chat the helper is a member: show its name. */}
+						{(typeof input.message === "string" &&
+							AS_MEMBER.exec(input.message)?.[1]) ||
+							(typeof input.taskId === "string"
+								? "Helper (follow-up)"
+								: "Helper")}
 					</TraceTitle>
 					<Badge variant={STATUS[status].variant}>{STATUS[status].label}</Badge>
 					{tools > 0 && (

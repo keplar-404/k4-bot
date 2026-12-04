@@ -30,7 +30,7 @@ No code, no exports. One `# Helpers` heading and five bullet rules:
 ## Connections
 
 - **Used by**: eve's instruction loader (authored instructions directory).
-- **Enforced by**: `apps/ai-agent/agent/lib/helpers.ts` (`MAX_HELPERS = 5`), `apps/ai-agent/agent/agent.ts` (permission hook), `apps/ai-agent/agent/lib/files.ts` (share path check).
+- **Enforced by**: `apps/ai-agent/agent/lib/helpers.ts` (`MAX_HELPERS = 1`, `MAX_ADMIN_HELPERS = 10` (Admin chat and groups)), `apps/ai-agent/agent/agent.ts` (permission hook), `apps/ai-agent/agent/lib/files.ts` (share path check).
 - **Tools named**: `agent`, `eve__task_wait`, `eve__task_cancel` (eve built-ins), `share_file`, `download_file` (K4 tools).
 - **Runtime**: the shared folder `/home/shared` on the agent's Linux host, where each chat and helper runs as its own Linux user.
 

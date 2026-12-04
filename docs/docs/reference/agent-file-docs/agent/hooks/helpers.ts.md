@@ -26,7 +26,7 @@ A 13-line eve hook that frees a helper slot once a helper call ends. K4 lets at 
 
 - **Imports**: `call` from `eve/events` (session-view selector), `defineHook` from `eve/hooks`, `helperDone` from `../lib/helpers` (`apps/ai-agent/agent/lib/helpers.ts`).
 - **Used by**: eve itself. Files in `agent/hooks/` are found and run by the framework. No code imports this file.
-- **Paired with**: `agent/lib/helpers.ts` (state and `MAX_HELPERS = 5`) and the approval policy in `agent/agent.ts`.
+- **Paired with**: `agent/lib/helpers.ts` (state and `MAX_HELPERS = 1`, `MAX_ADMIN_HELPERS = 10` (Admin chat and groups)) and the approval policy in `agent/agent.ts`.
 - **External services**: none.
 
 ## Tech stack

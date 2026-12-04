@@ -9,6 +9,7 @@ export default defineConfig({
 	schema: [
 		"../../packages/shared/src/schema.ts",
 		"../../packages/shared/src/routines.ts",
+		"../../packages/shared/src/groups.ts",
 	],
 	// push only touches these tables
 	tablesFilter: [
@@ -23,6 +24,8 @@ export default defineConfig({
 		"user_routine",
 		"user_routine_run",
 		"user_routine_approval",
+		"user_group",
+		"user_group_member",
 	],
 	out: "./drizzle",
 	dialect: "postgresql",

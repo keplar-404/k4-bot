@@ -20,6 +20,8 @@ K4 is a personal AI assistant. You sign in and chat with an agent that searches 
 - **Cloud computer.** Each user gets an E2B desktop with a live view, browser, shell and terminal.
 - **Files.** Attachments and agent outputs stored in Cloudflare R2, with previews.
 - **Media.** Image, speech, music and video generation; voice typing.
+- **Helpers.** An agent can hand a task to a helper (a copy of itself): 1 at a time in a normal chat, up to 10 at once in the Admin chat and in groups.
+- **Agent groups.** Make a group chat of up to 10 of your chat agents, hosted by your Admin agent (**Groups** in the sidebar). It looks and works like a normal chat. Write `@name` or `@everyone` to talk to members, or just ask the Admin, who hands tasks out and passes messages between members. Every reply shows who said it, and each member keeps its memory of the group. Limits per message: 15 hand-offs in all, 10 to any one member. Edit a group to rename it or add and remove agents; `/clear` wipes its history; deleting it removes its sessions, events and files. See [docs/docs/features/agent-groups.md](docs/docs/features/agent-groups.md).
 - **Transparent steps.** The agent's reasoning and every tool call, with its input and output, can be expanded in the chat.
 
 ## Architecture

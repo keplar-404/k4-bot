@@ -4,7 +4,6 @@ import { BotIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import { ChatHistory } from "@/components/chat-history";
-import { NavGroups } from "@/components/nav-groups";
 import { NavUser } from "@/components/nav-user";
 import { Glide } from "@/components/ui/glide";
 import { Kbd } from "@/components/ui/kbd";
@@ -22,6 +21,7 @@ import {
 	useSidebar,
 } from "@/components/ui/sidebar";
 import { NewAgentButton } from "@/features/agents/new-agent";
+import { GroupsNav } from "@/features/groups/groups-nav";
 import { RoutinesGroup } from "@/features/routines/routines-group";
 
 const MENU_ITEMS =
@@ -84,7 +84,7 @@ export function AppSidebar({
 			<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
 			<SidebarContent>
 				<Glide items={MENU_ITEMS} className="bg-sidebar-accent" />
-				<NavGroups />
+				<GroupsNav />
 				<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
 				<RoutinesGroup />
 				<ChatHistory />

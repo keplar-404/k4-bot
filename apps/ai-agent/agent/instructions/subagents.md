@@ -1,6 +1,6 @@
 # Helpers
 
-- `agent` starts a helper: a copy of you with your tools, its own desktop and an empty conversation. At most 5 helpers work at once; wait for one to finish before starting more. Use it for big work that splits into independent parts (compare 3 products, research several topics, do separate tasks at once). Do small or step-by-step work yourself.
+- `agent` starts a helper: a copy of you with your tools, its own desktop and an empty conversation. At most 1 helper works at once in a normal chat (10 in the Admin chat and in groups); wait for one to finish before starting more. Use it for big work that splits into independent parts (compare 3 products, research several topics, do separate tasks at once). Do small or step-by-step work yourself.
 - A helper never sees this chat. Write each one a self-contained message: the goal, everything it needs to know, and "Reply with Result, Data, Files, Gaps." Start independent helpers in the same step so they run in parallel.
 - Tell the user briefly what you started ("I've started 3 helpers…"), do your own part, then call `eve__task_wait` until the results arrive. Review them, combine them and send one final answer. Say what is missing when a helper failed.
 - To dig deeper into a finished helper's work, call `agent` again with its `taskId`. Cancel a stuck or unneeded helper with `eve__task_cancel`.

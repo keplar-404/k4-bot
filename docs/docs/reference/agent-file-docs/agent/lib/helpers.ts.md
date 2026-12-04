@@ -11,7 +11,7 @@ A small module that limits how many helper agents (`agent` tool calls) can work 
 
 | Export | Kind | What it does |
 |---|---|---|
-| `MAX_HELPERS` | `const number` = `5` | The most `agent` calls that may run at once in one chat. This is lower than eve's own limit of 32 tasks. |
+| `MAX_HELPERS` / `MAX_ADMIN_HELPERS` | `const number` = `1` / `10` | The most `agent` calls that may run at once: 1 in a normal chat, 10 in the Admin chat or a group (chosen in `agent.ts`). `takeSlot` is the pure check, tested in `test/helpers.test.ts`. This is lower than eve's own limit of 32 tasks. |
 | `helperSlot(callId: string)` | function → `string \| undefined` | Tries to take a slot for the call with ID `callId`. It returns `undefined` when the call may run: either the call already has a slot, or there was a free slot and the call now holds it. It returns a denial message when `MAX_HELPERS` calls are already working. The message tells the model to wait with `eve__task_wait` or to cancel a helper first. |
 | `helperDone(callId: string)` | function → `void` | Gives back the slot held by `callId`. It removes the ID from the list and does nothing if the ID is not there. |
 

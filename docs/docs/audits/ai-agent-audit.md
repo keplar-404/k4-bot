@@ -148,7 +148,7 @@ Untracked/ignored items noticed (not read): `apps/ai-agent/.env` exists and is u
 
 #### `apps/ai-agent/agent/instructions/subagents.md`
 - Contents: static instructions about "Helpers" (the `agent` tool).
-- Does: max 5 helpers at once, helpers don't see the chat, results come back via `eve__task_wait`, cancellation via `eve__task_cancel`, file exchange through `/home/shared`, and rules for the helper itself (reply with Result/Data/Files/Gaps; never call `share_file`/`download_file`).
+- Does: max 1 helper at once (10 in the Admin chat and groups), helpers don't see the chat, results come back via `eve__task_wait`, cancellation via `eve__task_cancel`, file exchange through `/home/shared`, and rules for the helper itself (reply with Result/Data/Files/Gaps; never call `share_file`/`download_file`).
 
 ### B.7 Libraries (`agent/lib/`)
 
@@ -181,7 +181,7 @@ Untracked/ignored items noticed (not read): `apps/ai-agent/.env` exists and is u
 - Details: path/name/URL travel on stdin, not in the command string, which avoids shell injection. `fileId` ownership is per user (key prefix `u/<user>/c/`), not per chat.
 
 #### `apps/ai-agent/agent/lib/helpers.ts`
-- Contents: `MAX_HELPERS = 5`, `helperSlot(callId)`, `helperDone(callId)`.
+- Contents: `MAX_HELPERS = 1`, `MAX_ADMIN_HELPERS = 10` (Admin chat and groups), `helperSlot(callId)`, `helperDone(callId)`.
 - Does: keeps the working helper call ids in eve state `k4.helpers.working` (`defineState`). `helperSlot` allows an already-counted call (rechecks), denies with a message when 5 are working, otherwise adds the id. `helperDone` removes it (called by `hooks/helpers.ts`).
 
 #### `apps/ai-agent/agent/lib/media.ts`
@@ -497,7 +497,7 @@ Severity legend: Critical / High / Medium / Low. Items marked "potential risk" a
 
 **F-6 (Medium) No per-user spend or compute ceiling.**
 - File/location: `agent/agent.ts` `limits.sessionUsage` (comment: "per chat, not per user per day; add a per-user spend limit before launch"); `tools/routine.ts` `run_test`; `tools/agent.ts`.
-- Problem: the token budget applies per chat session. A user can open many chats, start routines (and `run_test` repeatedly, no counter), or fan out up to 5 helpers per chat, each consuming LLM tokens and E2B compute. Only media has daily quotas and only POSTs are rate-limited (60/min).
+- Problem: the token budget applies per chat session. A user can open many chats, start routines (and `run_test` repeatedly, no counter), or fan out helpers (1 at once per chat, 10 in the Admin chat and groups), each consuming LLM tokens and E2B compute. Only media has daily quotas and only POSTs are rate-limited (60/min).
 - Recommendation: per-user daily token/compute counters (reuse `overLimit`), limits for `run_test` and routine starts.
 
 **F-7 (Medium) Thin test coverage on security-critical paths.**

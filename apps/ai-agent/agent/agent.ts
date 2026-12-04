@@ -9,8 +9,10 @@ import {
 import { userProviderKey } from "@repo/shared/schema";
 import { and, eq } from "drizzle-orm";
 import { defineAgent, defineDynamic } from "eve";
+import { adminUser } from "./lib/admin";
 import { appUserId, db } from "./lib/db";
-import { helperSlot } from "./lib/helpers";
+import { groupGate, isGroupChat } from "./lib/group";
+import { helperSlot, MAX_ADMIN_HELPERS, MAX_HELPERS } from "./lib/helpers";
 import { modeOf } from "./lib/mode";
 import { userModel } from "./lib/providers";
 import { routineGate } from "./lib/routine";
@@ -104,16 +106,25 @@ export default defineAgent({
 		const { session, toolName } = ctx;
 		const gate = await routineGate(ctx);
 		if (gate) return gate;
+		const capped = await groupGate(ctx);
+		if (capped) return capped;
 		const mode = modeOf(session);
 		if (
 			mode === "plan" &&
 			!PLAN_TOOLS.has(toolName) &&
-			!toolName.startsWith("eve__")
+			!toolName.startsWith("eve__") &&
+			// Group members inherit Plan mode, so a hand-off stays read-only.
+			!(toolName === "agent" && (await isGroupChat(session)))
 		) {
 			return { type: "denied", reason: "Plan mode only reads the web." };
 		}
 		if (toolName === "agent") {
-			const full = helperSlot(ctx.callId);
+			const admin =
+				(await isGroupChat(session)) || (await adminUser(session.auth.current));
+			const full = helperSlot(
+				ctx.callId,
+				admin ? MAX_ADMIN_HELPERS : MAX_HELPERS,
+			);
 			if (full) return { type: "denied", reason: full };
 		}
 		if (
