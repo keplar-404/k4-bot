@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { api } from "@/lib/api";
-import { getToken } from "@/lib/auth-client";
+import { idb as openIdb, owner } from "@/lib/idb";
 
 const FRESH_MS = 30_000;
 
@@ -18,37 +18,6 @@ type PageRes = Awaited<
 >;
 export type RoutinePage = Extract<PageRes, { routine: unknown }>;
 
-// Unverified JWT decode: fine here, it only scopes the local cache.
-async function owner() {
-	const token = await getToken();
-	try {
-		return token
-			? (JSON.parse(
-					atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
-				).sub as string)
-			: undefined;
-	} catch {
-		return undefined;
-	}
-}
-function idb<T>(
-	mode: IDBTransactionMode,
-	op: (s: IDBObjectStore) => IDBRequest,
-) {
-	return new Promise<T>((resolve, reject) => {
-		const open = indexedDB.open("k4-routines", 1);
-		open.onupgradeneeded = () => open.result.createObjectStore("kv");
-		open.onerror = () => reject(open.error);
-		open.onsuccess = () => {
-			const db = open.result;
-			const tx = db.transaction("kv", mode);
-			tx.oncomplete = tx.onabort = tx.onerror = () => db.close();
-			const req = op(tx.objectStore("kv"));
-			req.onsuccess = () => resolve(req.result as T);
-			req.onerror = () => reject(req.error);
-		};
-	});
-}
 async function readSaved<T>(key: string): Promise<T | undefined> {
 	try {
 		const [me, hit] = await Promise.all([
@@ -72,6 +41,11 @@ async function save(key: string, data: unknown) {
 
 // One store shared by every screen
 type Entry = { data?: unknown; at: number; error?: boolean };
+const idb = <T>(
+	mode: IDBTransactionMode,
+	op: (s: IDBObjectStore) => IDBRequest,
+) => openIdb<T>("k4-routines", mode, op);
+
 const useStore = create<{ entries: Record<string, Entry> }>(() => ({
 	entries: {},
 }));

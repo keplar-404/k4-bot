@@ -9,9 +9,8 @@ import {
 
 export { AS_MEMBER, MAX_MEMBERS } from "./groups-input";
 export const MAX_GROUPS = 20;
-// Per user message: helper calls the Admin may make in all, and to any one member.
+// Per user message: helper calls the Admin may make in all.
 export const CAP_ADMIN = 15;
-export const CAP_AGENT = 10;
 
 export const agentGroup = pgTable(
 	"user_group",

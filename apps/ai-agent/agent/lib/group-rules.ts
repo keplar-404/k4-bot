@@ -1,11 +1,12 @@
 // Pure group hand-off rules, so they can be tested without a session.
-import { AS_MEMBER, CAP_ADMIN, CAP_AGENT } from "@repo/shared/groups";
+import { AS_MEMBER, CAP_ADMIN } from "@repo/shared/groups";
 
 export type Round = {
 	turn: string;
 	calls: string[];
 	total: number;
-	per: Record<string, number>;
+	// The member of the last hand-off: no two in a row to the same one.
+	last?: string;
 };
 
 // A denial reason, or the round with this call counted.
@@ -42,16 +43,16 @@ export function checkHandOff(o: {
 		return {
 			denied: `The Admin already made ${CAP_ADMIN} hand-offs for this message. Answer the user with what you have.`,
 		};
-	if ((r.per[name] ?? 0) >= CAP_AGENT)
+	if (r.last === name)
 		return {
-			denied: `${name} already got ${CAP_AGENT} messages for this user message. Answer with what you have.`,
+			denied: `${name} just got the last hand-off. Wait for its reply, then answer the user or hand off to another member.`,
 		};
 	return {
 		round: {
 			...r,
 			calls: [...r.calls, o.callId],
 			total: r.total + 1,
-			per: { ...r.per, [name]: (r.per[name] ?? 0) + 1 },
+			last: name,
 		},
 	};
 }

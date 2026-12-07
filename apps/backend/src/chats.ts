@@ -1,8 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
 import { wipeChat } from "@repo/shared/chat-wipe";
+import { agentGroup, groupMember } from "@repo/shared/groups";
 import { MAX_MEMORY_CHARS, memoryFacts } from "@repo/shared/memory";
 import { agentEvent, chat } from "@repo/shared/schema";
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
@@ -207,6 +208,21 @@ const wipe = (c: Context<Env>, keep: boolean) =>
 		atomic: (writes) =>
 			db.transaction(async (tx) => {
 				for (const q of writes(tx)) await q;
+				if (keep) return;
+				// The chat may be a group or a group member: drop their group rows too.
+				const id = c.req.param("id") ?? "";
+				const userId = c.get("user").id;
+				await tx
+					.delete(groupMember)
+					.where(
+						and(
+							eq(groupMember.userId, userId),
+							or(eq(groupMember.groupId, id), eq(groupMember.chatId, id)),
+						),
+					);
+				await tx
+					.delete(agentGroup)
+					.where(and(eq(agentGroup.id, id), eq(agentGroup.userId, userId)));
 			}),
 		end: async (sid) => {
 			const res = await fetch(

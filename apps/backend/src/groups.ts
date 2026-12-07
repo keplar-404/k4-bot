@@ -5,7 +5,7 @@ import { wipeChat } from "@repo/shared/chat-wipe";
 import { agentGroup, groupMember, MAX_GROUPS } from "@repo/shared/groups";
 import { newGroup } from "@repo/shared/groups-input";
 import { chat } from "@repo/shared/schema";
-import { and, count, desc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
@@ -16,10 +16,10 @@ const groupId = zValidator("param", z.object({ id: z.uuid() }), (r, c) => {
 	if (!r.success) return c.json({ error: "Not found" }, 404);
 });
 
-// The user's own agents among `ids`: not the Admin (always in) and not a group.
+// The user's own agents among `ids`: not the Admin (always in), a group or a routine run.
 const ownAgents = (userId: string, ids: string[]) =>
 	db
-		.select({ id: chat.id })
+		.select({ id: chat.id, title: chat.title })
 		.from(chat)
 		.where(
 			and(
@@ -33,8 +33,14 @@ const ownAgents = (userId: string, ids: string[]) =>
 						.from(agentGroup)
 						.where(eq(agentGroup.userId, userId)),
 				),
+				sql`not exists (select 1 from user_routine_run r where r.chat_id = ${chat.id})`,
 			),
 		);
+
+// Members are told apart by name (AS_MEMBER), so two with one name would share a helper.
+const sameName = (agents: { title: string }[]) =>
+	agents.find((a, i) => agents.findIndex((b) => b.title === a.title) !== i)
+		?.title;
 
 const mine = (userId: string, id: string) =>
 	and(eq(agentGroup.id, id), eq(agentGroup.userId, userId));
@@ -82,6 +88,12 @@ export const groups = new Hono<Env>()
 			return c.json({ error: `You can have up to ${MAX_GROUPS} groups.` }, 409);
 		if (!agents.length)
 			return c.json({ error: "Pick at least one of your agents." }, 400);
+		const dup = sameName(agents);
+		if (dup)
+			return c.json(
+				{ error: `Two agents are named "${dup}". Rename one first.` },
+				400,
+			);
 		const id = crypto.randomUUID();
 		await db.transaction(async (tx) => {
 			await tx.insert(chat).values({ id, userId, title: name });
@@ -104,6 +116,12 @@ export const groups = new Hono<Env>()
 		if (!group) return c.json({ error: "Not found" }, 404);
 		if (!agents.length)
 			return c.json({ error: "Pick at least one of your agents." }, 400);
+		const dup = sameName(agents);
+		if (dup)
+			return c.json(
+				{ error: `Two agents are named "${dup}". Rename one first.` },
+				400,
+			);
 		await db.transaction(async (tx) => {
 			await tx
 				.update(chat)

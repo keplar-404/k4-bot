@@ -2,7 +2,7 @@
 
 Read this before any code review or audit. Each item below was raised before and is either **by design** or **fixed**. Report it again only if the code it names has changed so the reason no longer holds.
 
-Last checked against code: 2026-12-03.
+Last checked against code: 2026-12-07.
 
 | # | Looks like | Status | Why it is fine | Where |
 |---|---|---|---|---|
@@ -17,6 +17,10 @@ Last checked against code: 2026-12-03.
 | 9 | VNC password in the live-view URL, no paid-model spend limit, no CI, few route tests, in-memory caches per instance | Known limits | Listed in `PROJECT.md` section 3. | `PROJECT.md` |
 | 10 | Group members run as helpers of the group chat, not as their own sessions | By design | Reuses the chat UI, cache, right panel and helper rows. Members keep a group memory through `taskId`; member-to-member messages are relayed by the Admin. The helper's memory tools write to the group chat's memory, not the member's. | `apps/ai-agent/agent/instructions/group.ts` |
 | 11 | A group host is told its name is the chat title (`instructions/chat.ts`) | By design, overridden | `instructions/group.ts` says the host is "Admin" and to ignore that line, so `chat.ts` stays untouched. | `apps/ai-agent/agent/instructions/group.ts` |
+| 12 | Deleting a group or member chat from Recent leaves `user_group`/`user_group_member` rows (hidden group still counted toward `MAX_GROUPS`) | **Fixed** | The chat delete route drops the group rows in the same transaction. | `apps/backend/src/chats.ts` |
+| 13 | Two members with the same name share one helper | **Fixed** (create/edit) | `groups.ts` refuses duplicate names. Renaming a member later to a duplicate or new name is accepted: it starts a new helper. | `apps/backend/src/groups.ts` |
+| 14 | A hand-off denied for lack of a helper slot still counts in the group caps | **Fixed** | `agent.ts` takes the slot first, then `groupGate`; a group denial frees the slot. | `apps/ai-agent/agent/agent.ts` |
+| 15 | A routine-run chat can be added as a group member | **Fixed** | `ownAgents` excludes routine runs. | `apps/backend/src/groups.ts` |
 
 ## Still open (minor)
 

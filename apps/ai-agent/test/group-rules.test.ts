@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { checkHandOff, type Round } from "../agent/lib/group-rules";
 
 const members = ["Writer", "Researcher"];
-const fresh = (): Round => ({ turn: "t", calls: [], total: 0, per: {} });
+const fresh = (): Round => ({ turn: "t", calls: [], total: 0 });
 const msg = (name: string, taskId?: string) => ({
 	message: `You are the chat agent "${name}". Do x.`,
 	...(taskId ? { taskId } : {}),
@@ -15,17 +15,14 @@ test("refuses unnamed and non-member hand-offs", () => {
 	expect(run(fresh(), msg("Ghost"), "c1")).toHaveProperty("denied");
 });
 
-test("caps one member at 10 per user message", () => {
-	let r = fresh();
-	for (let i = 0; i < 10; i++) {
-		const out = run(r, msg("Writer"), `c${i}`);
-		if (!("round" in out)) throw new Error(`call ${i} refused`);
-		r = out.round;
-	}
-	const eleventh = run(r, msg("Writer"), "c10");
-	expect("denied" in eleventh && eleventh.denied).toContain("10");
-	// Another member still has room.
-	expect(run(r, msg("Researcher"), "c11")).toHaveProperty("round");
+test("never two hand-offs in a row to the same member", () => {
+	const first = run(fresh(), msg("Writer"), "c1");
+	if (!("round" in first)) throw new Error("refused");
+	expect(run(first.round, msg("Writer"), "c2")).toHaveProperty("denied");
+	// A relay back after another member is fine.
+	const other = run(first.round, msg("Researcher"), "c2");
+	if (!("round" in other)) throw new Error("refused");
+	expect(run(other.round, msg("Writer"), "c3")).toHaveProperty("round");
 });
 
 test("caps the Admin at 15 hand-offs in all", () => {

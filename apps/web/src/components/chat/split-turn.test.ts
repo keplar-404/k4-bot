@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { EveMessagePart } from "eve/react";
-import { splitTurn } from "./split-turn";
+import { memberReplies, splitTurn } from "./split-turn";
 
 const tool = (callId: string, stepIndex: number) =>
 	({
@@ -53,4 +53,31 @@ test("narration stays between thinking and calls; empty thinking is dropped", ()
 		think("t", 0),
 	]);
 	expect(ids(steps)).toEqual(["t", "n", "a"]);
+});
+
+test("member replies: finished group hand-offs only, in order", () => {
+	const agent = (callId: string, message: string, output?: unknown) =>
+		({
+			type: "tool",
+			callId,
+			stepIndex: 0,
+			kind: "agent",
+			name: "agent",
+			label: callId,
+			state: output === undefined ? "running" : "completed",
+			input: { message },
+			output,
+		}) as unknown as EveMessagePart;
+	const { steps } = splitTurn([
+		agent("a", 'You are the chat agent "Writer". Write it.', "Hello."),
+		agent("b", "Research this.", "plain helper"),
+		agent("c", 'You are the chat agent "Researcher". Go.'),
+		agent("d", 'You are the chat agent "Researcher". Go.', { code: "DENIED" }),
+		agent("e", 'You are the chat agent "Researcher". Again.', "Fact."),
+		say("done", 1),
+	]);
+	expect(memberReplies(steps)).toEqual([
+		{ id: "a", name: "Writer", text: "Hello." },
+		{ id: "e", name: "Researcher", text: "Fact." },
+	]);
 });

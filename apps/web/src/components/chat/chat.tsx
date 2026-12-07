@@ -162,7 +162,27 @@ async function saveSession(id: string, eveSessionId: string) {
 	return false;
 }
 
-const PAGE = 50;
+// Loading a finished chat replays every helper's stream (hundreds of renders in a group):
+// follow only helpers opened after load, unless a turn was still running.
+// shortcut: an old helper continued later (same task) shows no live steps until its reply lands.
+export function followNew(events?: unknown[]) {
+	const list = (events ?? []) as {
+		type: string;
+		data?: { sessionId?: string };
+	}[];
+	const count = (t: string) => list.filter((e) => e.type === t).length;
+	if (count("turn.started") > count("turn.settled")) return true;
+	const old = new Set(
+		list.flatMap((e) =>
+			e.type === "child.opened" && e.data?.sessionId ? [e.data.sessionId] : [],
+		),
+	);
+	return old.size
+		? ({ sessionId }: { sessionId: string }) => !old.has(sessionId)
+		: true;
+}
+
+const PAGE = 20;
 function OlderMessages({
 	hidden,
 	onMore,
@@ -201,9 +221,10 @@ export function Chat({
 }) {
 	const chatIdRef = useRef(savedChatId);
 	const savedSessionRef = useRef(sessionId ?? undefined);
+	const [followAgents] = useState(() => followNew(events));
 	const agent = useEveAgent({
 		auth: { bearer: async () => (await getToken()) ?? "" },
-		followAgents: true,
+		followAgents,
 		...(sessionId
 			? {
 					initialSession: session ?? { sessionId, streamIndex: 0 },

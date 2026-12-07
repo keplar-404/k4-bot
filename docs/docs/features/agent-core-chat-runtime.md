@@ -550,7 +550,7 @@ Sidebar `ChatHistory` (`components/chat-history.tsx`): cached list first (`getCa
 New chat: first send -> `POST /api/chats {title: first 80 chars of message}` -> URL becomes `/dashboard/chat/:id` (History.prototype.replaceState to avoid navigation) -> sidebar refresh -> eve session created -> `PATCH` saves session id -> events stream & persist. Reopen: sidebar click -> `/dashboard/chat/[id]` -> `SavedChat` -> cache/GET -> instant render -> optional resume. Delete: trash icon -> DELETE.
 
 ### 4 Frontend
-`chat.tsx`, `saved-chat.tsx`, `chat-history.tsx`, `chat-cache-owner.tsx`, `chat-not-found-toast.tsx`, `chat-skeleton.tsx`, `lib/chat-cache.ts`, `lib/api.ts` (Hono RPC client `api.api.chats`), pages `app/dashboard/chat/page.tsx` and `[id]/page.tsx`. Long chats render the newest `PAGE = 50` messages; scrolling to top (or "Show N earlier messages" button) reveals older ones (`OlderMessages`); eve still holds all events.
+`chat.tsx`, `saved-chat.tsx`, `chat-history.tsx`, `chat-cache-owner.tsx`, `chat-not-found-toast.tsx`, `chat-skeleton.tsx`, `lib/chat-cache.ts`, `lib/api.ts` (Hono RPC client `api.api.chats`), pages `app/dashboard/chat/page.tsx` and `[id]/page.tsx`. Long chats render the newest `PAGE = 20` messages (message rows are `memo`ized; see web-chat-ui-shell.md "Render cost"); scrolling to top (or "Show N earlier messages" button) reveals older ones (`OlderMessages`); eve still holds all events.
 
 ### 5 Backend functions
 `chats.ts` (above); `shared/agent-users.ts` `sessionTree`, `removeChatUsers`; `shared/files.ts` `chatPrefix`; `shared/r2.ts` `deletePrefix`; `hooks/persist.ts`; `lib/page-text.ts`.

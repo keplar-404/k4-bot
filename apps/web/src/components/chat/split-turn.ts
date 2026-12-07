@@ -1,3 +1,4 @@
+import { AS_MEMBER } from "@repo/shared/groups-input";
 import type { EveMessagePart, UseEveAgentReturn } from "eve/react";
 
 export type Step = Exclude<EveMessagePart, { type: "file" }>;
@@ -66,4 +67,15 @@ export function splitTurn(
 			.flatMap((p) => (p.type === "text" ? [p.text] : []))
 			.join(""),
 	};
+}
+
+// Group chats: each finished member hand-off, in order. Shown as the member's own words.
+export function memberReplies(steps: readonly Step[]) {
+	return steps.flatMap((p) => {
+		if (p.type !== "tool" || p.name !== "agent" || typeof p.output !== "string")
+			return [];
+		const message = (p.input as { message?: unknown } | undefined)?.message;
+		const name = typeof message === "string" && AS_MEMBER.exec(message)?.[1];
+		return name ? [{ id: p.callId, name, text: p.output }] : [];
+	});
 }

@@ -6,7 +6,9 @@
 
 The user makes a group (sidebar > Groups > **+**): a name and up to 10 of their agents. The Admin is always in. The group opens as a normal chat: same prompt bar, models, modes, files, right panel and computer view.
 
-- A message is for the Admin unless it names members with `@name` or `@everyone`.
+- A message that names members (`@name`, `@everyone`) is answered by them; a message without a name is the Admin's: it answers itself or hands it to the member that fits.
+- The chat shows each member's own reply (its hand-off output) under its name, in code (`memberReplies` in `components/chat/split-turn.ts`). When any member replied in a turn, the Admin's own text is hidden, so a model can't reword or invent member replies.
+- Members reply as chat messages, not with the helper Result/Data/Files/Gaps report (a member-only instruction in `instructions/group.ts`).
 - The Admin hands work to members, in parallel, as helpers labelled with the member's name. A member's reply that asks another member is passed on by the Admin: that is how members talk to each other.
 - A member keeps its memory of the group: it is one helper for the whole group. `hooks/group-tasks.ts` records its `taskId`, the Admin sees it, and the approval policy refuses a hand-off that doesn't continue it.
 - **Edit** (pencil on the group's sidebar row): rename, add or remove agents (`PUT /api/groups/:id`). The Admin sees the change within 10 s.
@@ -33,9 +35,10 @@ The user makes a group (sidebar > Groups > **+**): a name and up to 10 of their 
 
 ## Limits
 
-- Per user message: 15 hand-offs in all, 10 to any one member (`CAP_ADMIN`, `CAP_AGENT`), enforced in the approval policy. At most 10 helpers run at once in a group or the Admin chat (`MAX_ADMIN_HELPERS`); a normal chat runs 1 (`MAX_HELPERS`).
+- Per user message: 15 hand-offs in all (`CAP_ADMIN`), and never two in a row to the same member (stops repeat hand-offs; a relay back after another member is fine), enforced in the approval policy. At most 10 helpers run at once in a group or the Admin chat (`MAX_ADMIN_HELPERS`); a normal chat runs 1 (`MAX_HELPERS`).
 - Every hand-off must start with `You are the chat agent "<name>"` and name a real member; others are refused.
-- 20 groups per user. Deleting the group's chat from Recent also hides the group (the list joins `chat`); `DELETE /api/groups/:id` then drops the leftover rows.
+- 20 groups per user. Deleting a chat (`DELETE /api/chats/:id`) also drops its group rows, whether it is a group or a member.
+- Members are told apart by name: create/edit refuses two members with the same name. Renaming a member later starts it a new helper (it loses its group memory).
 - A chat with many helper rows (25+) renders slowly in dev mode: the existing `Chat`/`Steps`/`ModelPicker` re-render on every helper stream event. Measured 2026-12-05 with a CPU profile; not group code.
 - A member's own memory is read into its prompt; memory tools in the group write to the group chat's memory.
 

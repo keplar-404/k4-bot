@@ -68,11 +68,10 @@ const round = defineState<Round>("k4.group.round", () => ({
 	turn: "",
 	calls: [],
 	total: 0,
-	per: {},
 }));
 export const startRound = (turn: string) => {
 	if (round.get().turn !== turn)
-		round.update(() => ({ turn, calls: [], total: 0, per: {} }));
+		round.update(() => ({ turn, calls: [], total: 0 }));
 };
 
 export async function groupGate(ctx: {

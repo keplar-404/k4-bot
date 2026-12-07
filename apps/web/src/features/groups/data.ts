@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { api, CHATS_CHANGED } from "@/lib/api";
-import { getToken } from "@/lib/auth-client";
+import { idb as openIdb, owner } from "@/lib/idb";
 
 type ListRes = Awaited<
 	ReturnType<Awaited<ReturnType<typeof api.api.groups.$get>>["json"]>
@@ -13,37 +13,10 @@ export type GroupItem = ListRes["groups"][number];
 const FRESH_MS = 30_000;
 const KEY = "k4.groups";
 
-// Unverified JWT decode: it only scopes the local copy, as in routines/data.ts.
-async function owner() {
-	const token = await getToken();
-	try {
-		return token
-			? (JSON.parse(
-					atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
-				).sub as string)
-			: undefined;
-	} catch {
-		return undefined;
-	}
-}
-function idb<T>(
+const idb = <T>(
 	mode: IDBTransactionMode,
 	op: (s: IDBObjectStore) => IDBRequest,
-) {
-	return new Promise<T>((resolve, reject) => {
-		const open = indexedDB.open("k4-groups", 1);
-		open.onupgradeneeded = () => open.result.createObjectStore("kv");
-		open.onerror = () => reject(open.error);
-		open.onsuccess = () => {
-			const db = open.result;
-			const tx = db.transaction("kv", mode);
-			tx.oncomplete = tx.onabort = tx.onerror = () => db.close();
-			const req = op(tx.objectStore("kv"));
-			req.onsuccess = () => resolve(req.result as T);
-			req.onerror = () => reject(req.error);
-		};
-	});
-}
+) => openIdb<T>("k4-groups", mode, op);
 
 const useStore = create<{ list?: GroupItem[]; at: number }>(() => ({ at: 0 }));
 

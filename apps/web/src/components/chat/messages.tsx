@@ -16,7 +16,7 @@ import {
 	Volume2Icon,
 	WrenchIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import { FileCard } from "@/components/chat/file-card";
 import { isCommand } from "@/components/chat/prompt-menu";
@@ -45,7 +45,12 @@ import {
 	TraceTitle,
 } from "@/components/ui/trace";
 import { useManualOpen } from "@/lib/chat-ui";
-import { type StartOrder, type Step, splitTurn } from "./split-turn";
+import {
+	memberReplies,
+	type StartOrder,
+	type Step,
+	splitTurn,
+} from "./split-turn";
 import { SubagentRow } from "./subagents";
 
 const textOf = (m: EveMessage) =>
@@ -71,7 +76,11 @@ export const withCommands = (
 		),
 	);
 
-export function UserMessage({ message }: { message: EveMessage }) {
+export const UserMessage = memo(function UserMessage({
+	message,
+}: {
+	message: EveMessage;
+}) {
 	const text = textOf(message);
 	const key = ATTACHED.exec(text)?.[1];
 	const part = message.parts.find((p) => p.type === "file");
@@ -98,11 +107,19 @@ export function UserMessage({ message }: { message: EveMessage }) {
 			</MessageContent>
 		</Message>
 	);
-}
+});
 
 const FILE_TOOLS = new Set(["share_file", "media", "video"]);
 
-export function AssistantMessage({
+// Settled rows skip re-render: `order` is rebuilt every render but only matters while streaming.
+export const AssistantMessage = memo(
+	AssistantMessageView,
+	(a, b) =>
+		a.message === b.message &&
+		a.streaming === b.streaming &&
+		(!b.streaming || a.order === b.order),
+);
+function AssistantMessageView({
 	message,
 	streaming,
 	order,
@@ -111,7 +128,14 @@ export function AssistantMessage({
 	streaming: boolean;
 	order?: StartOrder;
 }) {
-	const { steps, reply } = splitTurn(message.parts, order);
+	const turn = splitTurn(message.parts, order);
+	const steps = turn.steps;
+	// Group chat: members answer in their own words; the Admin's text shows only when none did.
+	const members = memberReplies(steps);
+	const reply = members.length ? "" : turn.reply;
+	const copy = members.length
+		? members.map((m) => `${m.name}: ${m.text}`).join("\n\n")
+		: reply;
 	const running = streaming || steps.some(isRunning);
 	const files = message.parts.flatMap((p) => {
 		const f = (
@@ -138,6 +162,16 @@ export function AssistantMessage({
 				{(running || steps.length > 0) && (
 					<Steps id={message.id} steps={steps} running={running} />
 				)}
+				{members.map((m) => (
+					<div key={m.id} className="flex flex-col gap-1">
+						<span className="text-xs font-medium text-muted-foreground">
+							{m.name}
+						</span>
+						<Streamdown className="min-w-0 text-sm leading-relaxed">
+							{m.text}
+						</Streamdown>
+					</div>
+				))}
 				{reply && (
 					<Streamdown
 						className="min-w-0 text-sm leading-relaxed"
@@ -153,9 +187,9 @@ export function AssistantMessage({
 						))}
 					</div>
 				)}
-				{!streaming && reply && (
+				{!streaming && copy && (
 					<MessageFooter>
-						<Actions text={reply} />
+						<Actions text={copy} />
 					</MessageFooter>
 				)}
 			</MessageContent>
