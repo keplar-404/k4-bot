@@ -242,7 +242,7 @@ Hono 4.13.18, `@hono/zod-validator`, zod ^4.6.7, drizzle-orm ^0.45.4.
 `requireUser` on all routes; ownership via `ownsKey` (user-prefix) and chat-owner DB check for upload; signed links 60 s/5-10 min; list rate-limited per user (per instance); the shell command for delete takes the path on stdin so it can't be injected. Upload: type and size are both zod-validated and signed into the PUT. A user can only ask for a file name that fits `cleanFileName`.
 
 ### 11 Errors
-404 (not owned / unknown chat), 429 on list, zod 400 on bad bodies. Chat must exist (so the web must create the chat before attaching: `chat.tsx send` creates chat on first send; attaching requires `agent.session`, i.e. a started session, see section 4). Download endpoint does not verify the object exists (signs regardless); a missing object yields an R2 404 at fetch. `DELETE` on a missing key still returns ok (S3 delete is idempotent). Orphaned computer copies possible if the VM delete fails (logged only). `list` has no pagination cap beyond R2 paging (loops all pages).
+404 (not owned / unknown chat), 429 on list, zod 400 on bad bodies. Chat must exist (so the web must create the chat before attaching: `chat.tsx send` creates chat on first send; attaching requires a saved chat or a started session, see section 4). Download endpoint does not verify the object exists (signs regardless); a missing object yields an R2 404 at fetch. `DELETE` on a missing key still returns ok (S3 delete is idempotent). Orphaned computer copies possible if the VM delete fails (logged only). `list` has no pagination cap beyond R2 paging (loops all pages).
 
 ### 12 Background
 The computer-side delete is fire-and-forget async.

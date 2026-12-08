@@ -175,7 +175,8 @@ Every eve and backend call carries the Neon Auth JWT (`getToken()`; cached until
 - Error text (`agent.error.message`) shown as `role="alert"` under the failed turn unless dead session or busy.
 - Composer disabled while `resuming`; Send disabled when input empty.
 - Answers refused while resuming (see approvals).
-- `attach` needs `agent.session` (menu says "Send a message first"); but `attach()` in chat.tsx also silently returns if no `chatIdRef`.
+- `attach` needs a saved chat (`savedChatId`) or a live `agent.session`; a brand-new chat says "Send a message first" until its row exists.
+- Composer chip: capped at `max-w-56` (name truncates); an image shows a thumbnail once uploaded (signed `read` URL), and clicking it opens a full preview `Dialog` (blurred backdrop, click outside or Esc closes).
 - Only 1 upload at a time (single `upload` state); only the first file chosen.
 - No retry/regenerate/edit-message UI exists (see section 9 of the UI sections for the full list of what exists).
 - Chat title never changes after creation.

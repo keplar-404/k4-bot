@@ -27,6 +27,7 @@ Last checked against code: 2026-12-07.
 - `decodeURIComponent` on a malformed file id can throw (agent `viewLink`, backend `last()` in `apps/backend/src/files.ts`).
 - `viewLink` with a missing `fileId` object: `headFile` throws instead of returning "No such file.".
 - `r2ToComputer` / `fromComputer`: a thrown `onComputer` skips the temp-object cleanup.
+- Backend `DELETE /api/files`: `ownsKey` blocks literal `..`/`//` but not `%2F`/`%2E%2E`; `last(key)` decodes them, so `REMOVE` can `rm` any path in that chat agent's own account. Own computer only (user already has root there). Fix: pass `nameOf(key)` as stdin (`apps/backend/src/files.ts`).
 
 ## Adding to this file
 
