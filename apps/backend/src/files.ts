@@ -16,6 +16,7 @@ import {
 	presignUpload,
 } from "@repo/shared/r2";
 import { overLimitInMemory } from "@repo/shared/rate-limit";
+import { isReplay } from "@repo/shared/replay";
 import { chat } from "@repo/shared/schema";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -78,7 +79,13 @@ export const files = new Hono<Env>()
 			if (!ownsKey(c.get("user").id, key))
 				return c.json({ error: "Not found" }, 404);
 			const name = nameOf(key);
-			const url = await presignDownload(key, name, undefined, !!inline);
+			// HTML is never served inline: opened straight from R2 it would run unsandboxed.
+			const url = await presignDownload(
+				key,
+				name,
+				undefined,
+				!!inline && !isReplay(name),
+			);
 			return c.json({ url }, 200);
 		},
 	)

@@ -32,6 +32,7 @@ A map of K4's security controls, with pointers to the detailed docs. Each row wa
 - Terminal and desktop streams use short-lived tokens (stream token expires after 15 minutes); the terminal sends its token in the first message, not the URL, and a shell lasts at most 1 hour.
 - Ask / Plan / Full modes gate tools; Plan mode hides write tools. In routine runs the routine gate runs first and forces risky actions into user-approved drafts (`request_approval`). See [agent-core-chat-runtime.md](../features/agent-core-chat-runtime.md) and [routines-scheduling.md](../features/routines-scheduling.md).
 - Web pages, files, transcripts and connector output are treated as untrusted data in tool descriptions and instructions.
+- Model-written HTML (visual replays, any `.html` file) runs only in `<iframe sandbox srcdoc>` without `allow-same-origin`, under a no-network CSP, with scripts only on desktop Chromium and an 8 s watchdog. The backend never signs HTML for inline display. See `files-storage-media.md` §13a.
 
 ## Rate limits
 

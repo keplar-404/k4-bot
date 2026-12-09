@@ -5,6 +5,7 @@ import {
 	AudioLinesIcon,
 	BlocksIcon,
 	BrushCleaningIcon,
+	ChartNoAxesCombinedIcon,
 	GlobeIcon,
 	ImageIcon,
 	LanguagesIcon,
@@ -165,6 +166,11 @@ const COMMANDS: Command[] = [
 	},
 	{ name: "/translate", desc: "Translate text", icon: <LanguagesIcon /> },
 	{ name: "/explain", desc: "Explain simply", icon: <LightbulbIcon /> },
+	{
+		name: "/visual-replay",
+		desc: "Visual report of this chat, or an @chat",
+		icon: <ChartNoAxesCombinedIcon />,
+	},
 	{ name: "/rewrite", desc: "Rewrite or polish text", icon: <PenLineIcon /> },
 	{
 		name: "/summarize",

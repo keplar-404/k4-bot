@@ -603,6 +603,15 @@ Missing prompt ("<kind> needs prompt"), quota errors, OpenRouter non-OK -> error
 
 ---
 
+## 13a. Feature: Visual replay — `visual_replay` tool (`/visual-replay`)
+
+- **Tool** (`apps/ai-agent/agent/tools/visual_replay.ts`, hidden in Plan mode): input `chat?` (another chat's name; `@`-mentioned chats break ties) and `focus?`. Reads the last 50 messages with `chatHistory` (owner-checked; each message cut to 4,000 chars), refuses under 2 messages, counts quota `visual` (20/day), and asks `google/gemini-3.8-flash` (OpenRouter, 180 s) for one HTML page. `cleanReplay` drops a code fence and doctype; over 200 KB (`MAX_REPLAY_BYTES`) is refused. Saved with `saveBytes` as `replay.html` (`text/html`) under the current chat. Returns `{ key, name, size, type, title }` only: the HTML is never in the agent's context.
+- **Web**: `messages.tsx` shows a `ReplayCard` for `visual_replay` output: **Open** calls `openFile`, so it opens as a right-panel tab; Download uses the attachment link. `FileViewer` sends any `.html`/`text/html` file to `ReplayFile` instead of DocViewer; `FileCard` treats `.html` as openable.
+- **Sandbox** (`packages/shared/src/replay.ts` `replayDocument`): `<iframe sandbox="allow-scripts" srcdoc>` without `allow-same-origin`; our doctype, charset and CSP come first (`default-src 'none'`, inline styles, `data:` images and fonts; scripts inline only). A CSP the page adds can only tighten it. Scripts are allowed only on desktop Chromium (`userAgentData`); elsewhere `sandbox=""` and `script-src 'none'`. With scripts, a 1 s heartbeat; no beat for 8 s (counted from mount) removes the frame and offers Reload.
+- **Cache**: memory, then IndexedDB `k4-replays` keyed `<owner>|<key>`, then one signed R2 fetch. Keys carry a UUID, so a replay never changes. Copies for deleted chats stay locally (ponytail note in code).
+- **Backend**: `GET /api/files?inline=1` never signs `.html` inline (`!isReplay(name)`).
+- **Verified (2026-12-09)**: Chrome and Edge; a `while(true)` page kept the host's longest pause at 64–66 ms and the watchdog removed it; fetch, external images, cookies, `localStorage`, parent DOM and top navigation are all blocked; a reload reopened the replay with 0 R2 and 0 API requests; real generated pages render, and prompt-injected tags came out as escaped text. Not tested: Firefox, Safari, phones (they get the no-script mode).
+
 ## 14. Feature: `video` workflow tool
 
 ### 1 Purpose

@@ -26,7 +26,8 @@
 		"./groups-input": "./src/groups-input.ts",
 		"./routines": "./src/routines.ts",
 		"./time": "./src/time.ts",
-		"./math": "./src/math.ts"
+		"./math": "./src/math.ts",
+		"./replay": "./src/replay.ts"
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "^3.1171.0",

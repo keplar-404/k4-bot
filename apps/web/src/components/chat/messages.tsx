@@ -20,6 +20,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import { FileCard } from "@/components/chat/file-card";
 import { isCommand } from "@/components/chat/prompt-menu";
+import { type Replay, ReplayCard } from "@/components/chat/replay-card";
 import { speak, stopSpeaking } from "@/components/chat/voice";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -156,6 +157,20 @@ function AssistantMessageView({
 				]
 			: [];
 	});
+	const replays = message.parts.flatMap((p) => {
+		const r = (
+			p.type === "tool" && p.name === "visual_replay" ? p.output : undefined
+		) as Partial<Replay> | undefined;
+		return typeof r?.key === "string" && typeof r.name === "string"
+			? [
+					{
+						key: r.key,
+						name: r.name,
+						title: typeof r.title === "string" ? r.title : undefined,
+					},
+				]
+			: [];
+	});
 	return (
 		<Message>
 			<MessageContent className="gap-3">
@@ -187,6 +202,9 @@ function AssistantMessageView({
 						))}
 					</div>
 				)}
+				{replays.map((r) => (
+					<ReplayCard key={r.key} replay={r} />
+				))}
 				{!streaming && copy && (
 					<MessageFooter>
 						<Actions text={copy} />

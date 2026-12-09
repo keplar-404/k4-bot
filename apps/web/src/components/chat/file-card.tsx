@@ -1,5 +1,6 @@
 "use client";
 
+import { isReplay } from "@repo/shared/replay";
 import { DownloadIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { defaultStyles, FileIcon } from "react-file-icon";
@@ -59,7 +60,8 @@ export function FileCard({
 	onDelete?: () => void;
 }) {
 	const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-	const openable = !/zip|octet-stream/.test(file.type ?? "zip");
+	const openable =
+		isReplay(file.name) || !/zip|octet-stream/.test(file.type ?? "zip");
 	const image = /^image\/(?!hei)/.test(file.type ?? "");
 	const [thumb, setThumb] = useState<string | null>(null);
 	useEffect(() => {

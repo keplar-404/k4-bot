@@ -28,6 +28,7 @@ const QUOTA = {
 	music: 10,
 	speech: 30 * 60,
 	transcribe: 60 * 60,
+	visual: 20,
 };
 
 export const overQuota = (

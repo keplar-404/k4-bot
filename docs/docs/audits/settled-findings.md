@@ -21,6 +21,7 @@ Last checked against code: 2026-12-07.
 | 13 | Two members with the same name share one helper | **Fixed** (create/edit) | `groups.ts` refuses duplicate names. Renaming a member later to a duplicate or new name is accepted: it starts a new helper. | `apps/backend/src/groups.ts` |
 | 14 | A hand-off denied for lack of a helper slot still counts in the group caps | **Fixed** | `agent.ts` takes the slot first, then `groupGate`; a group denial frees the slot. | `apps/ai-agent/agent/agent.ts` |
 | 15 | A routine-run chat can be added as a group member | **Fixed** | `ownAgents` excludes routine runs. | `apps/backend/src/groups.ts` |
+| 16 | Visual replay HTML runs model-written scripts | By design, contained | Sandboxed `srcdoc` iframe (no `allow-same-origin`), no-network CSP placed first, scripts only on desktop Chromium (own process, tested) behind an 8 s watchdog; other browsers get `script-src 'none'`. `.html` is never signed inline. | `packages/shared/src/replay.ts`, `apps/web/src/components/chat/replay-card.tsx`, `apps/backend/src/files.ts` |
 
 ## Still open (minor)
 
