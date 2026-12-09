@@ -110,6 +110,49 @@ async function othersCustom(userId: string, slug: string) {
 	return !mine.some((m) => m.slug.toLowerCase() === slug.toLowerCase());
 }
 
+type AppDetails = {
+	slug: string;
+	name: string;
+	logo: string | null;
+	description: string;
+	tools: { slug: string; name: string; description: string }[];
+};
+// One Composio fetch per app per day for the whole server; parallel misses share it.
+const loading = new Map<string, Promise<AppDetails>>();
+async function toolkitDetails(slug: string): Promise<AppDetails> {
+	const key = `details:${slug}`;
+	const hit = await cached<AppDetails>(key);
+	if (hit && Date.now() - hit.updatedAt.getTime() <= DAY) return hit.data;
+	let p = loading.get(slug);
+	if (!p) {
+		p = (async () => {
+			const [kit, tools] = await Promise.all([
+				composio().toolkits.get(slug),
+				composio().tools.getRawComposioTools({ toolkits: [slug], limit: 1000 }),
+			]);
+			const data: AppDetails = {
+				slug,
+				name: kit.name,
+				logo: kit.meta.logo ?? null,
+				description: kit.meta.description ?? "",
+				tools: tools.map((t) => ({
+					slug: t.slug,
+					name: t.name,
+					description: (t.description ?? "").split("\n")[0].slice(0, 300),
+				})),
+			};
+			await store(key, data);
+			return data;
+		})().finally(() => loading.delete(slug));
+		loading.set(slug, p);
+	}
+	// Composio down: serve the stale copy rather than nothing.
+	return p.catch((e) => {
+		if (hit) return hit.data;
+		throw e;
+	});
+}
+
 const slug = zValidator(
 	"param",
 	z.object({ slug: z.string().min(1).max(100) }),
@@ -206,6 +249,21 @@ export const me = new Hono<Env>()
 			},
 			200,
 		);
+	})
+	// Details + tools are the same for every user: cached a day in app_cache, connected state stays per user.
+	.get("/apps/:slug/details", slug, async (c) => {
+		const userId = c.get("user").id;
+		const want = c.req.valid("param").slug;
+		if (!/^[a-z0-9_-]+$/i.test(want) || (await othersCustom(userId, want)))
+			return c.json({ error: "Not found" }, 404);
+		if (overLimitInMemory(`apps-details:${userId}`, 30, 60_000))
+			return c.json(tooMany, 429);
+		const [details, on] = await Promise.all([
+			toolkitDetails(want.toLowerCase()).catch(() => null),
+			connectedSlugs(userId),
+		]);
+		if (!details) return c.json({ error: "Not found" }, 404);
+		return c.json({ ...details, connected: on.has(want.toLowerCase()) }, 200);
 	})
 	// returnTo limited to dashboard pages: no open redirect.
 	.post(

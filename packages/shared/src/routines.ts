@@ -34,6 +34,10 @@ export const routine = pgTable(
 		enabled: boolean("enabled").notNull().default(true),
 		steps: text("steps").notNull().default(""),
 		autoOk: text("auto_ok").notNull().default(""),
+		// Event routines: a Composio trigger starts each run instead of the clock (startAt is "").
+		triggerSlug: text("trigger_slug"),
+		triggerConfig: jsonb("trigger_config").$type<Record<string, unknown>>(),
+		triggerId: text("trigger_id").unique(),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 	},
 	(t) => [
@@ -43,6 +47,7 @@ export const routine = pgTable(
 );
 
 export type RunStatus = "running" | "ok" | "failed" | "needs_you";
+export type RunTrigger = "schedule" | "test" | "agent" | "event";
 export const routineRun = pgTable(
 	"user_routine_run",
 	{
@@ -51,7 +56,7 @@ export const routineRun = pgTable(
 		userId: text("user_id").notNull(),
 		chatId: text("chat_id").notNull().unique(),
 		sessionId: text("session_id").unique(),
-		trigger: text("trigger").$type<"schedule" | "test" | "agent">().notNull(),
+		trigger: text("trigger").$type<RunTrigger>().notNull(),
 		status: text("status").$type<RunStatus>().notNull().default("running"),
 		error: text("error"),
 		startedAt: timestamp("started_at").defaultNow().notNull(),
@@ -221,7 +226,7 @@ export async function runById(db: Db, runId: string, userId: string) {
 export async function createRun(
 	db: Db,
 	r: { id: string; userId: string; name: string; instructions: string },
-	trigger: "schedule" | "test" | "agent",
+	trigger: RunTrigger,
 ) {
 	const runId = crypto.randomUUID();
 	const chatId = crypto.randomUUID();

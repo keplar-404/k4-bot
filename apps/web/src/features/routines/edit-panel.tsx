@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { closePanelTab, openPanelTab } from "@/lib/chat-ui";
 import { refreshRoutines, useRoutine } from "./data";
-import { type Repeat, RepeatPicker, timezone } from "./timing";
+import { eventLabel, type Repeat, RepeatPicker, timezone } from "./timing";
 
 // `owner` stops an old run chat's late cleanup closing the new tab.
 const useCurrentStore = create<{ id?: string; owner?: object }>(() => ({}));
@@ -73,7 +73,13 @@ export function RoutineEditPanel() {
 		if (!id || !form) return;
 		setBusy(true);
 		const res = await api.api.routines[":id"]
-			.$patch({ param: { id }, json: { ...form, timezone: timezone() } })
+			.$patch({
+				param: { id },
+				// An event routine has no time: send only its name and instructions.
+				json: r?.triggerSlug
+					? { name: form.name, instructions: form.instructions }
+					: { ...form, timezone: timezone() },
+			})
 			.catch(() => undefined);
 		setBusy(false);
 		if (!res?.ok) return toast.error("Could not save the routine.");
@@ -115,22 +121,33 @@ export function RoutineEditPanel() {
 					empty="The assistant lists these after a run succeeds."
 					hint="Written by the assistant. Sending, posting, merging and deleting always ask you."
 				/>
-				<Field>
-					<FieldLabel htmlFor="edit-start">First run</FieldLabel>
-					<Input
-						id="edit-start"
-						type="datetime-local"
-						value={form.startAt}
-						onChange={set("startAt")}
-					/>
-				</Field>
-				<Field>
-					<FieldLabel>Repeat</FieldLabel>
-					<RepeatPicker
-						value={form.repeat}
-						onChange={(repeat) => setForm({ ...form, repeat })}
-					/>
-				</Field>
+				{r?.triggerSlug ? (
+					<Field>
+						<FieldLabel>Runs when</FieldLabel>
+						<p className="text-sm text-muted-foreground">
+							{eventLabel(r.triggerSlug)}
+						</p>
+					</Field>
+				) : (
+					<>
+						<Field>
+							<FieldLabel htmlFor="edit-start">First run</FieldLabel>
+							<Input
+								id="edit-start"
+								type="datetime-local"
+								value={form.startAt}
+								onChange={set("startAt")}
+							/>
+						</Field>
+						<Field>
+							<FieldLabel>Repeat</FieldLabel>
+							<RepeatPicker
+								value={form.repeat}
+								onChange={(repeat) => setForm({ ...form, repeat })}
+							/>
+						</Field>
+					</>
+				)}
 			</FieldGroup>
 			<Button
 				onClick={save}

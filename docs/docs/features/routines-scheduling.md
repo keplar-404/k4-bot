@@ -276,7 +276,7 @@ Scheduled run is created by the server with the owner's principal id directly in
 - Granularity 15 min; runs start up to 15 min late. Batch cap 25 per tick (remaining due rows are picked up next tick, 15 min later).
 - **No retry / missed-run recovery**: next_run_at is advanced *before* the session starts; if `startRun` throws, only `console.error` runs; the occurrence is lost and an orphan `running` run row (no session) may remain.
 - Server downtime longer than an interval: one catch-up run, not N.
-- Hook caveat (potential, not runtime-verified): `found.run.status` comes from the 60-second `routineRunOf` cache. If `request_approval` set DB status to `needs_you` less than 60 s after the session's cache entry was populated (cache is populated at turn start by instructions), the hook may still see `running` and overwrite `needs_you` with `ok`. The earlier FEATURES.md row 9.10 (file no longer in the repo) independently flagged `needs_you` being overwritten by `ok`.
+- Hook keeps `needs_you`: the status is decided inside the update (`case when status = 'running' then 'ok'`), not from the 60-second `routineRunOf` cache (fixed 2026-12-09).
 - Hook handles only first turn; a run whose first turn is `paused/interaction` (not settled) won't finalize until it settles. Instructions forbid asking questions.
 - If model skipped notes tools, the continuation turn runs again `turn.settled` but `ended_at` is set → no loop.
 - `to` type hand-declared in start-run.ts because eve doesn't export it.
@@ -343,9 +343,9 @@ eve tools/dynamic tools, zod regexes, Composio SDK, Postgres jsonb.
 
 ### 11. Errors / edge cases
 - Action failure → approval `failed` with error text; **not retriable** (claim only matches `pending`); user would need a new run.
-- Approve is marked `approved` and run marked `ok` *before* Composio executes; a crash in between leaves `approved` with no result.
+- Approve is marked `approved` before Composio executes; the run becomes `ok` only after the action succeeds (and no drafts are pending), or `failed` with `Approved action failed: …` (fixed 2026-12-09). A crash in between leaves `approved` with no result.
 - Expired drafts stay `pending` in DB, hidden from page, still counted in the sidebar badge query; the run stays `needs_you` forever if its only drafts expired.
-- Run status becomes `ok` even if the approved action later `failed` (only approval status shows failure; UI shows toast then refresh).
+- A failed approved action sets the run `failed` with the error, shown in the Runs list (fixed 2026-12-09).
 - Per-run cap 20 pending drafts; preview 8000 chars; Composio result stored truncated to 2000.
 - `dangerouslySkipVersionCheck: true` means tool versions are not pinned.
 

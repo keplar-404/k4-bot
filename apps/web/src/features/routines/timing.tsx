@@ -53,3 +53,10 @@ export function describeTiming(r: { startAt: string; repeat: Repeat }) {
 		return `Monthly on day ${Number(date.slice(8))} at ${time}`;
 	return `${LABEL[r.repeat]} at ${time}`;
 }
+
+// GMAIL_NEW_GMAIL_MESSAGE -> "Gmail: new gmail message"
+export function eventLabel(slug: string) {
+	const [app, ...rest] = slug.toLowerCase().split("_");
+	const what = rest.filter((w) => w !== "trigger").join(" ");
+	return `${app.charAt(0).toUpperCase()}${app.slice(1)}: ${what}`;
+}

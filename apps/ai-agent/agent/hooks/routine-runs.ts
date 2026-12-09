@@ -1,5 +1,5 @@
 import { routineRun } from "@repo/shared/routines";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { calls } from "eve/events";
 import { defineHook } from "eve/hooks";
 import { db } from "../lib/db";
@@ -21,14 +21,13 @@ export default defineHook({
 			const failed = data.outcome !== "completed";
 			const [ended] = await db()
 				.update(routineRun)
+				// Status read in the update, not from the cached run: request_approval may have set needs_you since.
 				.set({
-					...(found.run.status === "running" || failed
-						? {
-								status: failed ? ("failed" as const) : ("ok" as const),
-								error: failed
-									? (data.error?.message ?? data.outcome ?? null)
-									: null,
-							}
+					status: failed
+						? "failed"
+						: sql`case when ${routineRun.status} = 'running' then 'ok' else ${routineRun.status} end`,
+					...(failed
+						? { error: data.error?.message ?? data.outcome ?? null }
 						: {}),
 					endedAt: new Date(),
 				})
