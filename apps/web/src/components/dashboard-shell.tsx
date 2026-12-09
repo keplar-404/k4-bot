@@ -24,6 +24,8 @@ import { openPanelTab, useComputerBusy, useViewFile } from "@/lib/chat-ui";
 export function DashboardShell({ children }: { children: React.ReactNode }) {
 	const panel = usePanelRef();
 	const [open, setOpen] = useState(false);
+	const [opened, setOpened] = useState(false);
+	if (open && !opened) setOpened(true);
 	const isMobile = useIsMobile();
 	const [mobileOpen, setMobileOpen] = useState(false);
 	useEffect(() => {
@@ -93,7 +95,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 					onResize={(size) => setOpen(size.asPercentage > 0)}
 				>
 					<aside aria-label="Side panel" className="h-full">
-						{open && <RightPanel />}
+						{/* Kept once opened: closing must not drop the computer stream. */}
+						{(open || opened) && !isMobile && <RightPanel />}
 					</aside>
 				</ResizablePanel>
 			</ResizablePanelGroup>

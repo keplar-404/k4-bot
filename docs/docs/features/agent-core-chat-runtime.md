@@ -11,7 +11,7 @@ Everything below was read in code. Where something comes from eve's bundled docs
 
 ## 0. Overview
 
-K4 is a personal assistant. The web app (Next.js, `apps/web`) talks directly to an **eve** agent (`apps/ai-agent`) through the `/eve/v1/*` proxy that `withEve(nextConfig, { eveRoot: "../ai-agent" })` installs (`apps/web/next.config.ts:47`). Each browser request carries the signed-in user's Neon Auth bearer token. The agent copies every eve stream event into Postgres (`agent_event`); the Hono backend (`apps/backend`) owns the `chat` row list and replays saved events to the browser when a chat is reopened.
+K4 is a personal team of agents: every chat is its own agent, the Admin chat manages them, and groups run several together (see `admin-chat-agents-memory.md`, `agent-groups.md`). All of them run on the one eve agent below, one session per chat. The web app (Next.js, `apps/web`) talks directly to an **eve** agent (`apps/ai-agent`) through the `/eve/v1/*` proxy that `withEve(nextConfig, { eveRoot: "../ai-agent" })` installs (`apps/web/next.config.ts:47`). Each browser request carries the signed-in user's Neon Auth bearer token. The agent copies every eve stream event into Postgres (`agent_event`); the Hono backend (`apps/backend`) owns the `chat` row list and replays saved events to the browser when a chat is reopened.
 
 Moving parts:
 

@@ -172,7 +172,8 @@ export function RightPanel() {
 					<RoutineStartCard />
 				</div>
 			</TabsContent>
-			<TabsContent value="computer" className="min-h-0">
+			{/* Kept mounted: a tab switch must not drop the live stream. */}
+			<TabsContent value="computer" keepMounted className="min-h-0">
 				<ComputerPanel />
 			</TabsContent>
 			<TabsContent value="files" className="min-h-0 overflow-y-auto p-3">

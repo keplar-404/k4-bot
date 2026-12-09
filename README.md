@@ -2,7 +2,7 @@
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs) ![Bun](https://img.shields.io/badge/Bun-1.4-000?logo=bun) ![Hono](https://img.shields.io/badge/Hono-API-E36002?logo=hono) ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
 
-K4 is a personal AI assistant. You sign in and chat with an agent that searches the web and remembers you. Your chats and the agent's memory of you are saved to your account.
+K4 is a personal team of AI agents. You sign in to an Admin agent, create named agents (each a chat with its own instructions and memory), and group them into teams the Admin runs. Agents search the web, remember you and work on your cloud computer. Your chats and the agents' memory are saved to your account.
 
 ## Features
 

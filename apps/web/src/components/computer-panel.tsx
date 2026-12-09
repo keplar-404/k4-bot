@@ -10,6 +10,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ToolRow } from "@/components/chat/messages";
+import { useMemberScreens } from "@/components/chat/subagents";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import {
@@ -19,13 +20,18 @@ import {
 } from "@/lib/chat-ui";
 
 export function ComputerPanel() {
-	const [view, setView] = useState<{
-		url: string;
-		desktop: string;
-		startedAt: string;
-		session?: string;
-	}>();
-	const session = useComputerSession();
+	// One live view per screen seen, kept connected so switching is instant.
+	// ponytail: hidden screens keep streaming (max 5); drop the oldest if bandwidth matters.
+	const [views, setViews] = useState<
+		Record<string, { url: string; desktop: string; startedAt: string }>
+	>({});
+	const screens = useMemberScreens();
+	const [pick, setPick] = useState<string>();
+	const own = useComputerSession();
+	// ponytail: no auto-follow; add when users miss a member starting work.
+	const session = (pick && screens.get(pick)) || own;
+	const key = session ?? "";
+	const view = views[key];
 	const busy = useComputerBusy();
 	const steps = useComputerSteps();
 	const [error, setError] = useState(false);
@@ -55,9 +61,8 @@ export function ComputerPanel() {
 	}, [expanded]);
 	const retries = useRef(0);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the chat changes
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the screen changes
 	useEffect(() => {
-		setView(undefined);
 		retries.current = 0;
 	}, [session]);
 
@@ -66,7 +71,7 @@ export function ComputerPanel() {
 		// Paused: fetching a view would resume it. An agent starting resumes it anyway.
 		if (paused && !busy) return;
 		if (paused) setPaused(false);
-		if (view?.desktop === "agent" && view.session === session) return;
+		if (view?.desktop === "agent" || (view && !session)) return;
 		let live = true;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		setError(false);
@@ -76,10 +81,8 @@ export function ComputerPanel() {
 				if (!res.ok) throw new Error(String(res.status));
 				const next = await res.json();
 				if (!live) return;
-				setView((v) =>
-					v?.desktop === next.desktop && v.session === session
-						? v
-						: { ...next, session },
+				setViews((vs) =>
+					vs[key]?.desktop === next.desktop ? vs : { ...vs, [key]: next },
 				);
 				if (
 					next.desktop === "yours" &&
@@ -102,17 +105,36 @@ export function ComputerPanel() {
 		// Drop the stream first: E2B resumes a paused computer when traffic reaches it.
 		setPaused(true);
 		setControl(false);
-		setView(undefined);
+		setViews({});
 		const res = await api.api.me.computer.pause.$post().catch(() => undefined);
 		if (!res?.ok) toast.error("Could not stop the computer. Try again.");
 	}
 
 	const url = view?.url;
-	const src = url && (control ? url : `${url}&view_only=true`);
+	const srcOf = (k: string, u: string) =>
+		control && k === key ? u : `${u}&view_only=true`;
 	const uptime = useUptime(url ? view?.startedAt : undefined);
 
 	return (
 		<div className="flex h-full min-h-0 flex-col gap-3 p-3">
+			{screens.size > 0 && (
+				<fieldset
+					className="m-0 flex min-w-0 shrink-0 flex-wrap gap-1 border-0 p-0"
+					aria-label="Screens"
+				>
+					{[undefined, ...screens.keys()].map((n) => (
+						<Button
+							key={n ?? ""}
+							size="sm"
+							variant={pick === n ? "secondary" : "ghost"}
+							aria-pressed={pick === n}
+							onClick={() => setPick(n)}
+						>
+							{n ?? "Admin"}
+						</Button>
+					))}
+				</fieldset>
+			)}
 			{/* Restyled, not moved: moving remounts the iframe and its stream. */}
 			<div
 				aria-hidden
@@ -172,19 +194,21 @@ export function ComputerPanel() {
 				<div
 					className={`relative bg-muted/40 ${expanded ? "min-h-0 flex-1" : "aspect-[16/10] w-full"}`}
 				>
+					{!paused &&
+						Object.entries(views).map(([k, v]) => (
+							<iframe
+								key={srcOf(k, v.url)}
+								src={srcOf(k, v.url)}
+								title="Your computer, live"
+								className={`absolute inset-0 size-full border-0 ${k === key ? "" : "invisible"}`}
+								allow="clipboard-read; clipboard-write"
+							/>
+						))}
 					{paused ? (
 						<div className="flex h-full flex-col items-center justify-center p-6 text-center text-sm text-muted-foreground">
 							Your computer is off. Nothing is billed; files are kept.
 						</div>
-					) : src ? (
-						<iframe
-							key={src}
-							src={src}
-							title="Your computer, live"
-							className="size-full border-0"
-							allow="clipboard-read; clipboard-write"
-						/>
-					) : error ? (
+					) : url ? null : error ? (
 						<div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm">
 							<p>Couldn't start your computer.</p>
 							<Button size="sm" variant="outline" onClick={turnOn}>

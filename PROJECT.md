@@ -1,6 +1,6 @@
 # Project Overview
 
-**K4** is a personal AI assistant. Each signed-in user chats with an agent that searches the web, remembers them, works on the user's own cloud computer (section 9), acts in their apps through Composio (Gmail, Sheets, Slack, ...) or their own MCP servers, follows skills they upload, and makes images, speech, music and video. Chats, files and the agent's memory of the user are saved per user. The user picks the model, the reasoning effort and a mode (Ask, Plan: web reading only, Full).
+**K4** is a personal team of AI agents. Each signed-in user has an Admin agent, any number of named chat agents (each with its own instructions, memory and desktop) and groups of them the Admin hosts (section 2, items 24–26). Each agent searches the web, remembers them, works on the user's own cloud computer (section 9), acts in their apps through Composio (Gmail, Sheets, Slack, ...) or their own MCP servers, follows skills they upload, and makes images, speech, music and video. Chats, files and the agent's memory of the user are saved per user. The user picks the model, the reasoning effort and a mode (Ask, Plan: web reading only, Full).
 
 Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth (Managed Better Auth) for login, Neon Postgres, Cloudflare R2 for files, E2B for computers, and an `eve` agent on OpenRouter (or the user's own provider keys).
 
