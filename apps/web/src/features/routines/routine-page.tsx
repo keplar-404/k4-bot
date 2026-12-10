@@ -41,7 +41,7 @@ import {
 } from "./data";
 import { useEditRoutine } from "./edit-panel";
 import { startTestRun } from "./start-run";
-import { describeTiming, eventLabel, type Repeat } from "./timing";
+import { describeTiming, type Repeat } from "./timing";
 
 type Approval = Page["approvals"][number];
 const STATUS: Record<
@@ -150,15 +150,13 @@ export function RoutinePage({ id }: { id: string }) {
 				<div className="min-w-0">
 					<h1 className="truncate text-xl font-semibold">{r.name}</h1>
 					<p className="text-sm text-muted-foreground">
-						{r.triggerSlug
-							? `Runs when: ${eventLabel(r.triggerSlug)}${r.enabled ? "" : " · paused"}`
-							: `${describeTiming({ startAt: r.startAt, repeat: r.repeat as Repeat })} · ${r.timezone}${
-									r.enabled
-										? r.nextRunAt
-											? ` · next ${when(r.nextRunAt)}`
-											: " · no more runs"
-										: " · paused"
-								}`}
+						{describeTiming({ startAt: r.startAt, repeat: r.repeat as Repeat })}{" "}
+						· {r.timezone}
+						{r.enabled
+							? r.nextRunAt
+								? ` · next ${when(r.nextRunAt)}`
+								: " · no more runs"
+							: " · paused"}
 					</p>
 					<button
 						type="button"
@@ -287,9 +285,7 @@ export function RoutinePage({ id }: { id: string }) {
 							</ItemContent>
 							<ItemActions>
 								{run.trigger !== "schedule" && (
-									<Badge variant="secondary">
-										{run.trigger === "event" ? "event" : "test"}
-									</Badge>
+									<Badge variant="secondary">test</Badge>
 								)}
 								<Badge variant={STATUS[run.status]?.variant ?? "outline"}>
 									{STATUS[run.status]?.label ?? run.status}

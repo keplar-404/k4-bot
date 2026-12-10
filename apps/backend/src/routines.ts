@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { chatPrefix } from "@repo/shared/files";
 import { deletePrefix } from "@repo/shared/r2";
-import { overLimit, overLimitInMemory } from "@repo/shared/rate-limit";
+import { overLimit } from "@repo/shared/rate-limit";
 import {
 	APPROVAL_TTL_MS,
 	createRun,
@@ -14,7 +14,7 @@ import {
 	validStart,
 	validTimezone,
 } from "@repo/shared/routines";
-import { agentEvent, appCache, chat } from "@repo/shared/schema";
+import { agentEvent, chat } from "@repo/shared/schema";
 import { and, count, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -35,92 +35,6 @@ const fields = z.object({
 	instructions: z.string().trim().min(1).max(4000),
 	...timing,
 });
-// An event routine: the Composio trigger type and its settings, instead of a time.
-const event = z.object({
-	name: fields.shape.name,
-	instructions: fields.shape.instructions,
-	timezone: timing.timezone,
-	trigger: z.object({
-		slug: z.string().regex(/^[A-Z0-9_]{3,120}$/),
-		config: z
-			.record(
-				z.string().max(60),
-				z.union([z.string().max(500), z.number(), z.boolean()]),
-			)
-			.default({}),
-	}),
-});
-const SLUG = /^[a-z0-9_-]{1,60}$/;
-const DAY = 86_400_000;
-type TriggerType = {
-	slug: string;
-	name: string;
-	description: string;
-	fields: {
-		name: string;
-		title: string;
-		type: "string" | "number" | "boolean";
-		description: string;
-		default?: string | number | boolean;
-		required: boolean;
-	}[];
-};
-// Same for every user: one Composio call per app per day (app_cache).
-async function triggerTypes(app: string): Promise<TriggerType[]> {
-	const key = `triggers:${app}`;
-	const [hit] = await db.select().from(appCache).where(eq(appCache.key, key));
-	if (hit && Date.now() - hit.updatedAt.getTime() <= DAY)
-		return hit.data as TriggerType[];
-	const { items } = await composio().triggers.listTypes({ toolkits: [app] });
-	type Prop = {
-		type?: string;
-		title?: string;
-		description?: string;
-		default?: unknown;
-		deprecated?: boolean;
-	};
-	const data: TriggerType[] = items.map((t) => {
-		const config = (t.config ?? {}) as {
-			properties?: Record<string, Prop>;
-			required?: string[];
-		};
-		return {
-			slug: t.slug,
-			name: t.name,
-			description: (t.description ?? "").split("\n")[0].slice(0, 300),
-			fields: Object.entries(config.properties ?? {})
-				.filter(
-					([, p]) =>
-						!p.deprecated &&
-						(p.type === "string" ||
-							p.type === "number" ||
-							p.type === "integer" ||
-							p.type === "boolean"),
-				)
-				.map(([name, p]) => ({
-					name,
-					title: p.title ?? name,
-					type: (p.type === "integer" ? "number" : p.type) as
-						| "string"
-						| "number"
-						| "boolean",
-					description: (p.description ?? "").slice(0, 300),
-					...(["string", "number", "boolean"].includes(typeof p.default)
-						? { default: p.default as string | number | boolean }
-						: {}),
-					required: !!config.required?.includes(name),
-				})),
-		};
-	});
-	await db
-		.insert(appCache)
-		.values({ key, data, updatedAt: new Date() })
-		.onConflictDoUpdate({
-			target: appCache.key,
-			set: { data, updatedAt: new Date() },
-		});
-	return data;
-}
 const eveUrl = process.env.EVE_URL ?? webUrl;
 const mine = (userId: string, routineId: string) =>
 	and(eq(routine.id, routineId), eq(routine.userId, userId));
@@ -142,22 +56,7 @@ export const routines = new Hono<Env>()
 			.orderBy(desc(routine.createdAt));
 		return c.json({ routines: rows }, 200);
 	})
-	// The trigger types an app offers, with their settings.
-	.get(
-		"/triggers",
-		zValidator("query", z.object({ app: z.string().regex(SLUG) })),
-		async (c) => {
-			if (overLimitInMemory(`routine-triggers:${c.get("user").id}`, 30, 60_000))
-				return c.json({ error: "Too many requests" }, 429);
-			const types = await triggerTypes(c.req.valid("query").app).catch(
-				() => null,
-			);
-			if (!types)
-				return c.json({ error: "Could not load this app's events." }, 502);
-			return c.json({ triggers: types }, 200);
-		},
-	)
-	.post("/", zValidator("json", z.union([fields, event])), async (c) => {
+	.post("/", zValidator("json", fields), async (c) => {
 		const userId = c.get("user").id;
 		const body = c.req.valid("json");
 		const [{ n }] = await db
@@ -169,48 +68,16 @@ export const routines = new Hono<Env>()
 				{ error: `You can have up to ${MAX_ROUTINES} routines.` },
 				409,
 			);
-		const id = crypto.randomUUID();
-		if (!("trigger" in body)) {
-			await db.insert(routine).values({
-				id,
+		const [row] = await db
+			.insert(routine)
+			.values({
+				id: crypto.randomUUID(),
 				userId,
 				...body,
 				nextRunAt: nextRun(body, new Date()),
-			});
-			return c.json({ id }, 201);
-		}
-		// Composio refuses when the app isn't connected: that message is the user's next step.
-		const made = await composio()
-			.triggers.create(userId, body.trigger.slug, {
-				triggerConfig: body.trigger.config,
 			})
-			.catch((e: Error) => e);
-		if (made instanceof Error)
-			return c.json(
-				{ error: `Could not watch this event: ${made.message}`.slice(0, 300) },
-				400,
-			);
-		try {
-			await db.insert(routine).values({
-				id,
-				userId,
-				name: body.name,
-				instructions: body.instructions,
-				// No clock: nextRun("") is null, so the schedule never picks it.
-				startAt: "",
-				repeat: "once",
-				timezone: body.timezone,
-				triggerSlug: body.trigger.slug,
-				triggerConfig: body.trigger.config,
-				triggerId: made.triggerId,
-			});
-		} catch (e) {
-			await composio()
-				.triggers.delete(made.triggerId)
-				.catch(() => {});
-			throw e;
-		}
-		return c.json({ id }, 201);
+			.returning({ id: routine.id });
+		return c.json({ id: row.id }, 201);
 	})
 	.get("/:id", id, async (c) => {
 		const userId = c.get("user").id;
@@ -302,15 +169,6 @@ export const routines = new Hono<Env>()
 			const patch = c.req.valid("json");
 			const [r] = await db.select().from(routine).where(mine(userId, rid));
 			if (!r) return c.json({ error: "Not found" }, 404);
-			if (r.triggerId) {
-				// An event routine has no time to edit.
-				delete patch.startAt;
-				delete patch.repeat;
-				if (patch.enabled !== undefined && patch.enabled !== r.enabled)
-					await (patch.enabled
-						? composio().triggers.enable(r.triggerId)
-						: composio().triggers.disable(r.triggerId));
-			}
 			const next = { ...r, ...patch };
 			const [row] = await db
 				.update(routine)
@@ -331,12 +189,8 @@ export const routines = new Hono<Env>()
 			.update(routine)
 			.set({ enabled: false, nextRunAt: null })
 			.where(mine(userId, rid))
-			.returning({ id: routine.id, triggerId: routine.triggerId });
+			.returning({ id: routine.id });
 		if (!r) return c.json({ error: "Not found" }, 404);
-		if (r.triggerId)
-			await composio()
-				.triggers.delete(r.triggerId)
-				.catch((e) => console.error("trigger not deleted", r.triggerId, e));
 		const runs = await db
 			.select({ chatId: routineRun.chatId, sessionId: routineRun.sessionId })
 			.from(routineRun)

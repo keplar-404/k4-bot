@@ -2,7 +2,7 @@
 
 Read this before any code review or audit. Each item below was raised before and is either **by design** or **fixed**. Report it again only if the code it names has changed so the reason no longer holds.
 
-Last checked against code: 2026-12-09.
+Last checked against code: 2026-12-10.
 
 | # | Looks like | Status | Why it is fine | Where |
 |---|---|---|---|---|
@@ -24,11 +24,12 @@ Last checked against code: 2026-12-09.
 | 16 | Visual replay HTML runs model-written scripts | By design, contained | Sandboxed `srcdoc` iframe (no `allow-same-origin`), no-network CSP placed first, scripts only on desktop Chromium (own process, tested) behind an 8 s watchdog; other browsers get `script-src 'none'`. `.html` is never signed inline. | `packages/shared/src/replay.ts`, `apps/web/src/components/chat/replay-card.tsx`, `apps/backend/src/files.ts` |
 | 17 | A routine run that saved drafts ends `ok` instead of `needs_you` | **Fixed** | The settle hook decided from the 60 s cached run; it now keeps `needs_you` inside the update (`case when status = 'running'`). Browser-tested 2026-12-09. | `apps/ai-agent/agent/hooks/routine-runs.ts` |
 | 18 | Approving a draft whose action fails leaves the run `ok` ("Nothing waiting") | **Fixed** | The run is settled only after the action succeeds; a failed action sets the run `failed` with the error. Browser-tested 2026-12-09. | `apps/backend/src/routines.ts` |
-| 19 | Routine runs use the computer and browser without approval | By design | Runs are Full mode; only Composio app actions are gated (`routineGate`). | `apps/ai-agent/agent/lib/routine.ts` |
+| 19 | Routine runs use the computer and browser without approval | By design | Schedule and test runs are Full mode; only Composio app actions are gated (`routineGate`). | `apps/ai-agent/agent/lib/routine.ts` |
 | 20 | `needsUser` lets CREATE/UPDATE/UPLOAD app actions run unattended | By design | The gate is a list of risky verbs (send, delete, pay…), not an allow-list of reads. | `packages/shared/src/routines.ts` |
 | 21 | Saving in the Edit routine panel re-zones the routine to the browser's timezone | By design | The edit panel always sends the current browser timezone. | `apps/web/src/features/routines/edit-panel.tsx` |
 | 22 | The routine review shows the agent's `preview`, not the action's tool/arguments | By design | Approve runs the stored action; the preview is what the user reviews. | `apps/web/src/features/routines/routine-page.tsx`, `apps/backend/src/routines.ts` |
 | 23 | The agent's `routine` tool has no approval card in Ask mode | By design | Not in `WRITE_TOOLS`; the tool description tells the model to confirm time and repeat first. | `apps/ai-agent/agent/agent.ts`, `tools/routine.ts` |
+| 24 | A run that fails to start stays "Running" | **Fixed** (schedule, agent) | `startRun` marks it `failed`. Browser "Run test" has its own path and can still stick. | `apps/ai-agent/agent/lib/start-run.ts` |
 
 ## Still open (minor)
 

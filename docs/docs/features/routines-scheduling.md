@@ -600,5 +600,3 @@ Browser                         Backend                     Next /eve proxy -> A
 9. `drizzle-kit` migration state of the live database (only migration SQL and journal entry were seen).
 10. Whether Vercel cron config exists (no `vercel.json` in `apps/ai-agent`; comments mention Vercel Hobby limit; deployment config not inspected).
 11. Existing docs under `docs/reference/agent-file-docs/...routine*.md` and `docs/audits/*` mention routines; preserved as reference/historical context.
-
-

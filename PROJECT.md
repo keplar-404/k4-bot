@@ -95,7 +95,7 @@ Turborepo monorepo (bun workspaces): Next.js web UI, Hono API backend, Neon Auth
 24. Chat agents (2026-11-30): every chat has a name, instructions (`chat.instructions`) and, since 2026-12-03, its own memory (`chat.memory`). `@<chat>` in the prompt asks another chat's agent through a helper (max 3). Slash commands inline, `/compact`. Doc: `docs/docs/features/chat-agent-mentions.md`.
 25. Admin chat (2026-12-01): one per user (`chat.admin`), can't be deleted; the only chat with `list/create/edit/delete_agent`. `/clear` wipes a chat's history, files and session but keeps the chat. Doc: `docs/docs/features/admin-chat-agents-memory.md`.
 26. Agent groups (2026-12-05): a group is a normal chat plus members (`user_group`, `user_group_member`). It opens with the same chat screen, prompt bar and right panel; the Admin hosts it and runs members as named helpers. @-named members answer; otherwise the Admin answers or picks a member. The chat shows each member's own reply under its name (code, not the model). Doc: `docs/docs/features/agent-groups.md`.
-27. Migrations now `0000`–`0020`.
+27. Migrations now `0000`–`0022` (`0021` added app-event routine columns, `0022` drops them: that feature was removed on 2026-12-10).
 
 ## 3. Not done yet
 
