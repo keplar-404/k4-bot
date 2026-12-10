@@ -12,6 +12,7 @@
 		"dev:tui": "K4_LOCAL_DEV_AUTH=1 eve dev",
 		"eval": "eve eval",
 		"start": "eve start",
+		"dev:triggers": "bun scripts/trigger-listen.ts",
 		"test": "bun test",
 		"typecheck": "tsc"
 	},

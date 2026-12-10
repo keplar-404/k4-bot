@@ -66,8 +66,8 @@ function EditForm({ r }: { r: Routine }) {
 				json: {
 					name: v.name,
 					instructions: v.instructions,
-					startAt: v.startAt,
-					repeat,
+					// An event routine (trigger module) has no clock.
+					...(r.startAt && { startAt: v.startAt, repeat }),
 					timezone: timezone(),
 				},
 			})
@@ -112,16 +112,20 @@ function EditForm({ r }: { r: Routine }) {
 					empty="The assistant lists these after a run succeeds."
 					hint="Written by the assistant. Sending, posting, merging and deleting always ask you."
 				/>
-				<FormField
-					name="startAt"
-					label="First run"
-					type="datetime-local"
-					required
-				/>
-				<Field>
-					<FieldLabel>Repeat</FieldLabel>
-					<RepeatPicker value={repeat} onChange={setRepeat} />
-				</Field>
+				{r.startAt && (
+					<>
+						<FormField
+							name="startAt"
+							label="First run"
+							type="datetime-local"
+							required
+						/>
+						<Field>
+							<FieldLabel>Repeat</FieldLabel>
+							<RepeatPicker value={repeat} onChange={setRepeat} />
+						</Field>
+					</>
+				)}
 			</FieldGroup>
 			<SubmitButton>Save</SubmitButton>
 		</Form>

@@ -155,7 +155,9 @@ export function RoutinePage({ id }: { id: string }) {
 						{r.enabled
 							? r.nextRunAt
 								? ` · next ${when(r.nextRunAt)}`
-								: " · no more runs"
+								: r.startAt
+									? " · no more runs"
+									: ""
 							: " · paused"}
 					</p>
 					<button
@@ -285,7 +287,9 @@ export function RoutinePage({ id }: { id: string }) {
 							</ItemContent>
 							<ItemActions>
 								{run.trigger !== "schedule" && (
-									<Badge variant="secondary">test</Badge>
+									<Badge variant="secondary">
+										{run.trigger === "event" ? "event" : "test"}
+									</Badge>
 								)}
 								<Badge variant={STATUS[run.status]?.variant ?? "outline"}>
 									{STATUS[run.status]?.label ?? run.status}

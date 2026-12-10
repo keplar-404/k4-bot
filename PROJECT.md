@@ -162,6 +162,8 @@ Use these on demand, not by default.
 
 **State.** The conversation lives only in eve's `useEveAgent` store: it folds the NDJSON event stream from `/eve/v1/*` into `messages` (each with `parts`) and `view`. Components only project it; nothing copies messages into another store. Zustand (`lib/chat-ui.ts`) holds only UI choices (open/closed Steps `steps:<messageId>`, thinking and tool rows `t:<callId>`, computer panel state, open file, panel tab), so they survive remounts. Everything else is local `useState`.
 
+**Forms.** Every form except the chat prompt bar uses `components/form.tsx` (React 19 form actions): `<Form action={fn} defaults={…}>` reads the named inputs on submit, `FormField` (label, input or textarea), `FormInput` (bare input) and `SubmitButton` (shows pending). The action returns `false` when it fails, so the typed values stay; otherwise the fields go back to `defaults` (or keep the saved values with `keep`, for edit forms). Used by login, new/change agent, new routine, routine edit panel, model provider keys and custom connectors.
+
 **Events → UI.** `delivery.consumed` turns the optimistic user bubble into a sent one. `turn.started` makes `activeTurn(view)` defined (the composer shows Stop). `content.delta` streams text/reasoning parts (`state: "streaming"`), `content.completed` finishes them. `call.input` → tool part `streaming` with `inputText`; `call.requested` → validated `input`; `call.settled` → `output`/`error`. `interaction.opened` → approval/question/connect cards (`agent.respond`). `turn.settled` → turn done, Steps folds. Model and usage events feed only the stats line (`chat-stats.tsx`).
 
 **One turn on screen** (`messages.tsx`):

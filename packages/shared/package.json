@@ -25,6 +25,7 @@
 		"./groups": "./src/groups.ts",
 		"./groups-input": "./src/groups-input.ts",
 		"./routines": "./src/routines.ts",
+		"./routine-triggers": "./src/routine-triggers.ts",
 		"./time": "./src/time.ts",
 		"./math": "./src/math.ts",
 		"./replay": "./src/replay.ts"

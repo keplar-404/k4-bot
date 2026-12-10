@@ -15,6 +15,7 @@ import { groups } from "./groups";
 import { mcp } from "./mcp";
 import { me } from "./me";
 import { providers } from "./providers";
+import { routineTriggers } from "./routine-triggers"; // trigger module
 import { routines } from "./routines";
 import { skills } from "./skills";
 import { terminal } from "./terminal";
@@ -72,6 +73,7 @@ const app = new Hono()
 	.route("/api/me/skills", skills)
 	.route("/api/me/mcp", mcp)
 	.route("/api/me/providers", providers)
+	.route("/api/routine-triggers", routineTriggers) // trigger module
 	.route("/api/routines", routines)
 	.route("/api/groups", groups)
 	.route("/api/me", me)

@@ -21,6 +21,7 @@ import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
 import { db } from "./db";
 import { composio } from "./me";
+import { dropRoutineTrigger } from "./routine-triggers"; // trigger module
 
 const id = zValidator("param", z.object({ id: z.uuid() }), (r, c) => {
 	if (!r.success) return c.json({ error: "Not found" }, 404);
@@ -30,7 +31,7 @@ const timing = {
 	repeat: z.enum(REPEATS),
 	timezone: z.string().max(64).refine(validTimezone, "IANA timezone"),
 };
-const fields = z.object({
+export const fields = z.object({
 	name: z.string().trim().min(1).max(60),
 	instructions: z.string().trim().min(1).max(4000),
 	...timing,
@@ -191,6 +192,7 @@ export const routines = new Hono<Env>()
 			.where(mine(userId, rid))
 			.returning({ id: routine.id });
 		if (!r) return c.json({ error: "Not found" }, 404);
+		await dropRoutineTrigger(rid); // trigger module
 		const runs = await db
 			.select({ chatId: routineRun.chatId, sessionId: routineRun.sessionId })
 			.from(routineRun)

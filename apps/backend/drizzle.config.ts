@@ -9,6 +9,7 @@ export default defineConfig({
 	schema: [
 		"../../packages/shared/src/schema.ts",
 		"../../packages/shared/src/routines.ts",
+		"../../packages/shared/src/routine-triggers.ts",
 		"../../packages/shared/src/groups.ts",
 	],
 	// push only touches these tables
@@ -24,6 +25,7 @@ export default defineConfig({
 		"user_routine",
 		"user_routine_run",
 		"user_routine_approval",
+		"user_routine_trigger",
 		"user_group",
 		"user_group_member",
 	],

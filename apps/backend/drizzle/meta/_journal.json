@@ -162,6 +162,13 @@
       "when": 1796897310232,
       "tag": "0022_drop_routine_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796902003929,
+      "tag": "0023_routine_trigger_module",
+      "breakpoints": true
     }
   ]
 }

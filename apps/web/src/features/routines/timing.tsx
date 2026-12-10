@@ -45,6 +45,7 @@ export function RepeatPicker({
 }
 
 export function describeTiming(r: { startAt: string; repeat: Repeat }) {
+	if (!r.startAt) return "When an app event happens"; // trigger module
 	const [date, time] = r.startAt.split("T");
 	if (r.repeat === "once") return `Once on ${date} at ${time}`;
 	if (r.repeat === "weekly")

@@ -24,15 +24,15 @@ export const appSession = (userId: string) =>
 	composio().create(userId, { sandbox: { enable: false } });
 
 type CatalogApp = { slug: string; name: string; logo?: string };
-const DAY = 86_400_000;
+export const DAY = 86_400_000;
 const APP_PAGE = 20;
 // Backstop for connections made outside this app.
 const CONNECTED_MS = 10 * 60_000;
-const cached = async <T>(key: string) =>
+export const cached = async <T>(key: string) =>
 	(await db.select().from(appCache).where(eq(appCache.key, key)))[0] as
 		| { data: T; updatedAt: Date }
 		| undefined;
-const store = (key: string, data: unknown) =>
+export const store = (key: string, data: unknown) =>
 	db
 		.insert(appCache)
 		.values({ key, data, updatedAt: new Date() })

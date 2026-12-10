@@ -363,7 +363,7 @@ Chat (`chat.tsx` `useOwnModels`, `modelIn`), picker (#5), `ChatStats` context wi
 Next.js/React, Hono RPC client, sonner toasts.
 
 ### 10. Security
-Secrets live only in form state until sent and are cleared on success (`setValues({})`); `autoComplete="off"/"new-password"`; JSON file read locally (max 20,000 bytes). Keys travel over the app's HTTPS connection (comment).
+Secrets live only in the form's inputs until sent; on success the shared `Form` resets the fields to their saved defaults, which never hold secrets, so the typed key leaves the page. On failure the typed values stay; `autoComplete="off"/"new-password"`; JSON file read locally (max 20,000 bytes). Keys travel over the app's HTTPS connection (comment).
 
 ### 11. Edge cases
 The provider cache is per page load; other open tabs/windows aren't notified (event is same-window only). Failed GET degrades silently to no BYOK models. A stale `byok:` choice in localStorage stays selectable by `useStored` validator (accepted for any `byok:` prefix) and fails at run time if the key is gone. `modelIn` for an unknown own model falls to the free model for display (context window/stat shown for the default). Custom provider names are limited to 2-30 chars of `[a-z0-9-]`.

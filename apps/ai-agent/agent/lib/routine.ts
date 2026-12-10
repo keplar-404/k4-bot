@@ -42,11 +42,26 @@ export async function routineRunOf(session: Session): Promise<Run> {
 
 export const forgetRoutineRun = (sessionId: string) => seen.delete(sessionId);
 
+const EVENT_OFF = new Set(
+	"browser app agent create_agent edit_agent delete_agent routine connect_app delete_file share_file".split(
+		" ",
+	),
+);
+
 export async function routineGate(ctx: {
 	session: Session;
 	toolName: string;
 	toolInput?: unknown;
 }) {
+	// An event run reads outsiders' text with nobody watching.
+	if (
+		(EVENT_OFF.has(ctx.toolName) || ctx.toolName.startsWith("computer_")) &&
+		(await routineRunOf(ctx.session))?.run.trigger === "event"
+	)
+		return {
+			type: "denied" as const,
+			reason: `${ctx.toolName} is off in runs started by an app event.`,
+		};
 	const gated =
 		ctx.toolName.endsWith("COMPOSIO_MULTI_EXECUTE_TOOL") ||
 		ctx.toolName === "use_connector";
