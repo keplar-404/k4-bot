@@ -1,16 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { Form, FormField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
-import {
-	Field,
-	FieldDescription,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { FieldGroup } from "@/components/ui/field";
 
 // memory: only when editing an existing agent.
 export type AgentFields = {
@@ -28,78 +21,54 @@ export function AgentForm({
 	initial?: AgentFields;
 	submitLabel: string;
 	onCancel: () => void;
-	onSubmit: (fields: AgentFields) => Promise<void>;
+	// false: it failed, keep what was typed.
+	onSubmit: (fields: AgentFields) => Promise<boolean | undefined>;
 }) {
-	const [title, setTitle] = useState(initial?.title ?? "");
-	const [instructions, setInstructions] = useState(initial?.instructions ?? "");
-	const [memory, setMemory] = useState(initial?.memory);
-	const [busy, setBusy] = useState(false);
-
-	async function submit(e: React.FormEvent) {
-		e.preventDefault();
-		setBusy(true);
-		await onSubmit({
-			title: title.trim(),
-			instructions: instructions.trim(),
-			...(memory === undefined ? {} : { memory }),
-		});
-		setBusy(false);
-	}
-
 	return (
-		<form onSubmit={submit} className="flex flex-col gap-4">
+		<Form
+			defaults={initial}
+			action={({ title, instructions, memory }) =>
+				onSubmit({
+					title: title.trim(),
+					instructions: instructions.trim(),
+					...(memory === undefined ? {} : { memory }),
+				})
+			}
+		>
 			<FieldGroup>
-				<Field>
-					<FieldLabel htmlFor="agent-name">Name</FieldLabel>
-					<Input
-						id="agent-name"
-						required
-						autoFocus
-						maxLength={200}
-						value={title}
-						onChange={(e) => setTitle(e.target.value)}
-						placeholder="Research buddy"
+				<FormField
+					name="title"
+					label="Name"
+					required
+					autoFocus
+					maxLength={200}
+					placeholder="Research buddy"
+				/>
+				<FormField
+					name="instructions"
+					label="Instructions"
+					rows={4}
+					maxLength={4000}
+					placeholder="Answer in short bullets and cite sources."
+					description="Optional. The agent follows them in this chat."
+				/>
+				{initial?.memory !== undefined && (
+					<FormField
+						name="memory"
+						label="Memory"
+						rows={5}
+						maxLength={8000}
+						placeholder="Nothing saved yet."
+						description="This agent's own notes, one per line. No other agent sees them."
 					/>
-				</Field>
-				<Field>
-					<FieldLabel htmlFor="agent-instructions">Instructions</FieldLabel>
-					<Textarea
-						id="agent-instructions"
-						maxLength={4000}
-						rows={4}
-						value={instructions}
-						onChange={(e) => setInstructions(e.target.value)}
-						placeholder="Answer in short bullets and cite sources."
-					/>
-					<FieldDescription>
-						Optional. The agent follows them in this chat.
-					</FieldDescription>
-				</Field>
-				{memory !== undefined && (
-					<Field>
-						<FieldLabel htmlFor="agent-memory">Memory</FieldLabel>
-						<Textarea
-							id="agent-memory"
-							maxLength={8000}
-							rows={5}
-							value={memory}
-							onChange={(e) => setMemory(e.target.value)}
-							placeholder="Nothing saved yet."
-						/>
-						<FieldDescription>
-							This agent's own notes, one per line. No other agent sees them.
-						</FieldDescription>
-					</Field>
 				)}
 			</FieldGroup>
 			<DialogFooter>
 				<Button type="button" variant="outline" onClick={onCancel}>
 					Cancel
 				</Button>
-				<Button type="submit" disabled={busy || !title.trim()}>
-					{busy ? "Saving…" : submitLabel}
-				</Button>
+				<SubmitButton>{submitLabel}</SubmitButton>
 			</DialogFooter>
-		</form>
+		</Form>
 	);
 }

@@ -4,15 +4,18 @@ import { ClockIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
-import { Button } from "@/components/ui/button";
+import {
+	Form,
+	FormField,
+	type FormValues,
+	SubmitButton,
+} from "@/components/form";
 import {
 	Field,
 	FieldDescription,
 	FieldGroup,
 	FieldLabel,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { closePanelTab, openPanelTab } from "@/lib/chat-ui";
 import { refreshRoutines, useRoutine } from "./data";
@@ -39,106 +42,89 @@ export function useEditRoutine(routineId: string) {
 
 export function RoutineEditPanel() {
 	const id = useCurrent();
-	const { data } = useRoutine(id);
-	const r = data?.routine;
-	const [form, setForm] = useState<{
-		name: string;
-		instructions: string;
-		startAt: string;
-		repeat: Repeat;
-	}>();
-	const [busy, setBusy] = useState(false);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the routine changes, not on every refresh
-	useEffect(() => {
-		if (r)
-			setForm({
-				name: r.name,
-				instructions: r.instructions,
-				startAt: r.startAt,
-				repeat: r.repeat as Repeat,
-			});
-	}, [r?.id]);
+	const r = useRoutine(id).data?.routine;
 	if (!id)
 		return (
 			<p className="p-4 text-sm text-muted-foreground">
 				Open a routine run to edit it.
 			</p>
 		);
-	if (!form)
-		return <p className="p-4 text-sm text-muted-foreground">Loading…</p>;
-	const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
-		setForm({ ...form, [k]: e.target.value });
+	if (!r) return <p className="p-4 text-sm text-muted-foreground">Loading…</p>;
+	// key: a new routine starts a fresh form, not on every refresh.
+	return <EditForm key={r.id} r={r} />;
+}
 
-	async function save() {
-		if (!id || !form) return;
-		setBusy(true);
+type Routine = NonNullable<ReturnType<typeof useRoutine>["data"]>["routine"];
+
+function EditForm({ r }: { r: Routine }) {
+	const [repeat, setRepeat] = useState(r.repeat as Repeat);
+
+	async function save(v: FormValues) {
 		const res = await api.api.routines[":id"]
-			.$patch({ param: { id }, json: { ...form, timezone: timezone() } })
+			.$patch({
+				param: { id: r.id },
+				json: {
+					name: v.name,
+					instructions: v.instructions,
+					startAt: v.startAt,
+					repeat,
+					timezone: timezone(),
+				},
+			})
 			.catch(() => undefined);
-		setBusy(false);
-		if (!res?.ok) return toast.error("Could not save the routine.");
+		if (!res?.ok) {
+			toast.error("Could not save the routine.");
+			return false;
+		}
 		toast.success("Routine saved");
-		refreshRoutines(id);
+		refreshRoutines(r.id);
 	}
 
 	return (
-		<div className="flex w-full min-w-0 flex-col gap-4 p-4">
+		<Form
+			action={save}
+			defaults={{
+				name: r.name,
+				instructions: r.instructions,
+				startAt: r.startAt,
+			}}
+			keep
+			className="flex w-full min-w-0 flex-col gap-4 p-4"
+		>
 			<FieldGroup>
-				<Field>
-					<FieldLabel htmlFor="edit-name">Name</FieldLabel>
-					<Input
-						id="edit-name"
-						maxLength={60}
-						value={form.name}
-						onChange={set("name")}
-					/>
-				</Field>
-				<Field>
-					<FieldLabel htmlFor="edit-instructions">Instructions</FieldLabel>
-					<Textarea
-						id="edit-instructions"
-						rows={4}
-						maxLength={4000}
-						value={form.instructions}
-						onChange={set("instructions")}
-					/>
-				</Field>
+				<FormField name="name" label="Name" required maxLength={60} />
+				<FormField
+					name="instructions"
+					label="Instructions"
+					required
+					rows={4}
+					maxLength={4000}
+				/>
 				<Note
 					label="Steps that worked"
-					text={r?.steps}
+					text={r.steps}
 					empty="The assistant saves these after a run succeeds."
 					hint="Written by the assistant. Given to every new run."
 				/>
 				<Note
 					label="No approval needed for"
-					text={r?.autoOk}
+					text={r.autoOk}
 					empty="The assistant lists these after a run succeeds."
 					hint="Written by the assistant. Sending, posting, merging and deleting always ask you."
 				/>
-				<Field>
-					<FieldLabel htmlFor="edit-start">First run</FieldLabel>
-					<Input
-						id="edit-start"
-						type="datetime-local"
-						value={form.startAt}
-						onChange={set("startAt")}
-					/>
-				</Field>
+				<FormField
+					name="startAt"
+					label="First run"
+					type="datetime-local"
+					required
+				/>
 				<Field>
 					<FieldLabel>Repeat</FieldLabel>
-					<RepeatPicker
-						value={form.repeat}
-						onChange={(repeat) => setForm({ ...form, repeat })}
-					/>
+					<RepeatPicker value={repeat} onChange={setRepeat} />
 				</Field>
 			</FieldGroup>
-			<Button
-				onClick={save}
-				disabled={busy || !form.name.trim() || !form.instructions.trim()}
-			>
-				{busy ? "Saving…" : "Save"}
-			</Button>
-		</div>
+			<SubmitButton>Save</SubmitButton>
+		</Form>
 	);
 }
 

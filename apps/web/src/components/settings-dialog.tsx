@@ -33,6 +33,13 @@ import {
 	getMcp,
 	type McpServer,
 } from "@/components/chat/prompt-menu";
+import {
+	Form,
+	FormInput,
+	type FormValues,
+	SubmitButton,
+	useFormValues,
+} from "@/components/form";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -968,57 +975,45 @@ const AUTHS = [
 
 function McpSettings() {
 	const [servers, setServers] = useState<McpServer[]>();
-	const [form, setForm] = useState<{
-		name: string;
-		url: string;
-		auth: McpServer["auth"];
-		header: string;
-	}>({ name: "", url: "", auth: "none", header: "Authorization" });
+	const [auth, setAuth] = useState<McpServer["auth"]>("none");
 	const [busy, setBusy] = useState<string>();
 	useEffect(() => {
 		clearMcp();
 		void getMcp().then(setServers);
 	}, []);
-	const set =
-		(k: "name" | "url" | "header") =>
-		(e: React.ChangeEvent<HTMLInputElement>) =>
-			setForm((f) => ({ ...f, [k]: e.target.value }));
 	const returnTo = () => window.location.pathname;
 
-	async function add(e: React.FormEvent) {
-		e.preventDefault();
-		setBusy("add");
+	async function add(form: FormValues) {
 		const res = await api.api.me.mcp
 			.$post({
 				json: {
 					name: form.name.trim(),
 					url: form.url.trim(),
-					auth: form.auth,
-					...(form.auth === "key"
-						? { header: form.header.trim() || "Authorization" }
+					auth,
+					...(auth === "key"
+						? { header: form.header?.trim() || "Authorization" }
 						: {}),
 					returnTo: returnTo(),
 				},
 			})
 			.catch(() => undefined);
-		setBusy(undefined);
 		const body = (await res?.json().catch(() => ({}))) as
 			| { server: McpServer; connectUrl: string | null; reused: boolean }
 			| { error?: unknown; fields?: unknown };
 		if (!res?.ok || !("server" in body)) {
 			const { error, fields } = body as { error?: unknown; fields?: unknown };
-			return toast.error(
+			toast.error(
 				Array.isArray(fields) && fields.includes("name")
 					? "Name: 2–30 lowercase letters, digits or -, starting with a letter."
 					: typeof error === "string"
 						? error
 						: "Could not add the server.",
 			);
+			return false;
 		}
 		clearMcp();
-		setForm((f) => ({ ...f, name: "", url: "" }));
 		setServers((s) => [body.server, ...(s ?? [])]);
-		if (body.reused && body.server.auth !== form.auth)
+		if (body.reused && body.server.auth !== auth)
 			toast.info(
 				`This server was already set up with “${AUTHS.find((a) => a.id === body.server.auth)?.label}”, so it uses that.`,
 			);
@@ -1068,23 +1063,21 @@ function McpSettings() {
 				you trust. Composio connects to it for you; API keys and sign-ins are
 				entered on Composio&apos;s page and never pass through this app.
 			</SectionHead>
-			<form
-				onSubmit={add}
+			<Form
+				action={add}
 				className="mb-4 grid gap-2 rounded-xl border p-4 sm:grid-cols-2"
 			>
-				<Input
+				<FormInput
 					required
+					name="name"
 					placeholder="Name (e.g. my-docs)"
-					value={form.name}
-					onChange={set("name")}
 					aria-label="Name"
 				/>
-				<Input
+				<FormInput
 					required
 					type="url"
+					name="url"
 					placeholder="https://example.com/mcp"
-					value={form.url}
-					onChange={set("url")}
 					aria-label="Server URL"
 				/>
 				<div
@@ -1098,15 +1091,15 @@ function McpSettings() {
 							type="button"
 							size="sm"
 							role="radio"
-							aria-checked={form.auth === a.id}
-							variant={form.auth === a.id ? "secondary" : "ghost"}
-							onClick={() => setForm((f) => ({ ...f, auth: a.id }))}
+							aria-checked={auth === a.id}
+							variant={auth === a.id ? "secondary" : "ghost"}
+							onClick={() => setAuth(a.id)}
 						>
 							{a.label}
 						</Button>
 					))}
 				</div>
-				{form.auth === "key" && (
+				{auth === "key" && (
 					<div className="flex flex-col gap-2 text-xs text-muted-foreground sm:col-span-2">
 						<p>
 							You&apos;ll paste your API key on Composio&apos;s secure page
@@ -1122,30 +1115,25 @@ function McpSettings() {
 								className="mt-2 flex flex-col gap-1.5"
 							>
 								Header name (e.g. X-API-Key)
-								<Input
+								<FormInput
 									id="mcp-key-header"
+									name="header"
 									placeholder="Authorization"
-									value={form.header}
-									onChange={set("header")}
 								/>
 							</label>
 						</details>
 					</div>
 				)}
-				<Button
-					type="submit"
+				<SubmitButton
 					size="sm"
 					className="sm:col-span-2"
 					disabled={!!busy}
+					busy="Adding…"
 				>
 					<PlugIcon />
-					{busy === "add"
-						? "Adding…"
-						: form.auth === "none"
-							? "Add server"
-							: "Add and connect"}
-				</Button>
-			</form>
+					{auth === "none" ? "Add server" : "Add and connect"}
+				</SubmitButton>
+			</Form>
 			<Rows>
 				{servers === undefined && (
 					<p className="px-4 py-3.5 text-sm text-muted-foreground shimmer">
@@ -1346,29 +1334,15 @@ function ProviderForm({
 	onClose: () => void;
 	onSaved: () => void;
 }) {
-	const [values, setValues] = useState<Record<string, string>>(() =>
-		Object.fromEntries(
-			p.fields.map((f) => {
-				const v = p.saved?.config[f.name];
-				return [f.name, Array.isArray(v) ? v.join(", ") : String(v ?? "")];
-			}),
-		),
-	);
 	const [error, setError] = useState<{ text: string; field?: string }>();
-	const [saving, setSaving] = useState(false);
-	const set = (name: string, v: string) =>
-		setValues((x) => ({ ...x, [name]: v }));
 
-	async function save() {
+	async function save(values: FormValues) {
 		const id = p.id === "custom" ? `custom-${values.name?.trim() ?? ""}` : p.id;
-		setSaving(true);
 		const res = await api.api.me.providers[":id"]
 			.$put({ param: { id }, json: { values } })
 			.catch(() => undefined);
-		setSaving(false);
 		if (res?.ok) {
-			// Drop the secrets from memory.
-			setValues({});
+			// The form's reset drops the secrets from the page.
 			toast.success(`${p.name} saved. Its models are in the model picker.`);
 			return onSaved();
 		}
@@ -1380,17 +1354,59 @@ function ProviderForm({
 			text: body?.error ?? "Could not save. Check your connection.",
 			field: body?.field,
 		});
+		return false;
 	}
 
 	return (
-		<form
+		<Form
+			action={save}
+			defaults={Object.fromEntries(
+				p.fields.map((f) => {
+					const v = p.saved?.config[f.name];
+					return [f.name, Array.isArray(v) ? v.join(", ") : String(v ?? "")];
+				}),
+			)}
 			className="flex flex-col gap-3 pl-12"
-			autoComplete="off"
-			onSubmit={(e) => {
-				e.preventDefault();
-				void save();
-			}}
 		>
+			<ProviderFields provider={p} error={error} setError={setError} />
+			{error && (
+				<p role="alert" className="text-xs text-destructive">
+					{error.text}
+				</p>
+			)}
+			<div className="flex flex-wrap items-center gap-2">
+				<SubmitButton size="sm">Save</SubmitButton>
+				<Button type="button" variant="ghost" size="sm" onClick={onClose}>
+					Cancel
+				</Button>
+				{p.doc && (
+					<a
+						href={p.doc}
+						target="_blank"
+						rel="noreferrer"
+						className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+					>
+						{p.name} docs
+						<ExternalLinkIcon className="size-3" />
+					</a>
+				)}
+			</div>
+		</Form>
+	);
+}
+
+function ProviderFields({
+	provider: p,
+	error,
+	setError,
+}: {
+	provider: Provider;
+	error?: { text: string; field?: string };
+	setError: (e: { text: string; field?: string }) => void;
+}) {
+	const values = useFormValues();
+	return (
+		<>
 			{p.fields.map((f, i) => {
 				const id = `pf-${p.id}-${f.name}`;
 				const bad = error?.field === f.name;
@@ -1409,8 +1425,8 @@ function ProviderForm({
 							<>
 								<Textarea
 									id={id}
-									value={values[f.name] ?? ""}
-									onChange={(e) => set(f.name, e.target.value)}
+									name={f.name}
+									defaultValue={values[f.name]}
 									placeholder='{"type": "service_account", …}'
 									spellCheck={false}
 									aria-invalid={bad}
@@ -1423,6 +1439,7 @@ function ProviderForm({
 									className="text-xs text-muted-foreground file:mr-2 file:rounded-md file:border file:bg-background file:px-2 file:py-1 file:text-xs"
 									onChange={async (e) => {
 										// Read in the browser; the file itself is never uploaded anywhere.
+										const box = e.target.form?.elements.namedItem(f.name);
 										const file = e.target.files?.[0];
 										e.target.value = "";
 										if (!file) return;
@@ -1431,7 +1448,8 @@ function ProviderForm({
 												text: "That file is too big.",
 												field: f.name,
 											});
-										set(f.name, await file.text());
+										if (box instanceof HTMLTextAreaElement)
+											box.value = await file.text();
 									}}
 								/>
 							</>
@@ -1449,8 +1467,8 @@ function ProviderForm({
 								inputMode={f.type === "number" ? "numeric" : undefined}
 								autoComplete={f.type === "secret" ? "new-password" : "off"}
 								spellCheck={false}
-								value={values[f.name] ?? ""}
-								onChange={(e) => set(f.name, e.target.value)}
+								name={f.name}
+								defaultValue={values[f.name]}
 								placeholder={
 									f.type === "secret" && p.saved
 										? "Enter it again to save changes"
@@ -1465,30 +1483,6 @@ function ProviderForm({
 					</div>
 				);
 			})}
-			{error && (
-				<p role="alert" className="text-xs text-destructive">
-					{error.text}
-				</p>
-			)}
-			<div className="flex flex-wrap items-center gap-2">
-				<Button type="submit" size="sm" disabled={saving}>
-					{saving ? "Saving…" : "Save"}
-				</Button>
-				<Button type="button" variant="ghost" size="sm" onClick={onClose}>
-					Cancel
-				</Button>
-				{p.doc && (
-					<a
-						href={p.doc}
-						target="_blank"
-						rel="noreferrer"
-						className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-					>
-						{p.name} docs
-						<ExternalLinkIcon className="size-3" />
-					</a>
-				)}
-			</div>
-		</form>
+		</>
 	);
 }

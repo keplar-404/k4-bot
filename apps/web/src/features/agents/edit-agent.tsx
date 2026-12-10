@@ -58,11 +58,16 @@ export function EditAgentAction({
 		const res = await api.api.chats[":id"]
 			.$patch({ param: { id: chat.id }, json })
 			.catch(() => undefined);
-		if (res?.status === 409)
-			return void toast.error(
+		if (res?.status === 409) {
+			toast.error(
 				"The agent changed its memory meanwhile. Reopen and try again.",
 			);
-		if (!res?.ok) return void toast.error("Could not save the changes.");
+			return false;
+		}
+		if (!res?.ok) {
+			toast.error("Could not save the changes.");
+			return false;
+		}
 		onRenamed(fields.title);
 		setOpen(false);
 	}

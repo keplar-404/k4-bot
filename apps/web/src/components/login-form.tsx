@@ -5,6 +5,12 @@ import { Loader2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import {
+	Form,
+	FormField,
+	type FormValues,
+	SubmitButton,
+} from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -26,23 +32,20 @@ export function LoginForm({
 	const [error, setError] = useState("");
 	const [googling, setGoogling] = useState(false);
 
-	async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-		e.preventDefault();
+	// On failure name and email stay; the password field is cleared.
+	async function login({ name, email, password }: FormValues) {
 		setError("");
-		const f = new FormData(e.currentTarget);
-		const email = String(f.get("email"));
-		const password = String(f.get("password"));
 		const { error } = signUp
-			? await authClient.signUp.email({
-					name: String(f.get("name")),
-					email,
-					password,
-				})
+			? await authClient.signUp.email({ name, email, password })
 			: await authClient.signIn.email({ email, password });
-		if (error?.status === 429) {
-			return setError("Too many attempts. Please wait a minute and try again.");
+		if (error) {
+			setError(
+				error.status === 429
+					? "Too many attempts. Please wait a minute and try again."
+					: (error.message ?? "Something went wrong"),
+			);
+			return false;
 		}
-		if (error) return setError(error.message ?? "Something went wrong");
 		router.push("/dashboard/chat");
 	}
 
@@ -50,7 +53,7 @@ export function LoginForm({
 		<div className={cn("flex flex-col gap-6", className)} {...props}>
 			<Card className="overflow-hidden p-0">
 				<CardContent className="grid p-0 md:grid-cols-2">
-					<form onSubmit={onSubmit} className="p-6 md:p-8">
+					<Form action={login} className="p-6 md:p-8">
 						<FieldGroup>
 							<div className="flex flex-col items-center gap-2 text-center">
 								<h1 className="text-2xl font-bold">Welcome back</h1>
@@ -58,16 +61,8 @@ export function LoginForm({
 									{signUp ? "Create an account" : "Sign in to continue"}
 								</p>
 							</div>
-							{signUp && (
-								<Field>
-									<FieldLabel htmlFor="name">Name</FieldLabel>
-									<Input id="name" name="name" required />
-								</Field>
-							)}
-							<Field>
-								<FieldLabel htmlFor="email">Email</FieldLabel>
-								<Input id="email" name="email" type="email" required />
-							</Field>
+							{signUp && <FormField name="name" label="Name" required />}
+							<FormField name="email" label="Email" type="email" required />
 							<Field>
 								<FieldLabel htmlFor="password">Password</FieldLabel>
 								<Input
@@ -84,7 +79,9 @@ export function LoginForm({
 								</p>
 							)}
 							<Field>
-								<Button type="submit">{signUp ? "Sign up" : "Login"}</Button>
+								<SubmitButton busy={<Loader2Icon className="animate-spin" />}>
+									{signUp ? "Sign up" : "Login"}
+								</SubmitButton>
 							</Field>
 							<FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">
 								Or continue with
@@ -132,7 +129,7 @@ export function LoginForm({
 								</button>
 							</FieldDescription>
 						</FieldGroup>
-					</form>
+					</Form>
 					<div className="relative hidden bg-muted md:block" />
 				</CardContent>
 			</Card>

@@ -37,7 +37,10 @@ export function NewAgentButton() {
 		const res = await api.api.chats
 			.$post({ json: { title, ...(instructions ? { instructions } : {}) } })
 			.catch(() => undefined);
-		if (!res?.ok) return void toast.error("Could not create the chat.");
+		if (!res?.ok) {
+			toast.error("Could not create the chat.");
+			return false;
+		}
 		const { id } = await res.json();
 		notifyChatsChanged({ id, title });
 		setOpen(false);
