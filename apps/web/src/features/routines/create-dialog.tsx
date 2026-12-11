@@ -1,5 +1,6 @@
 "use client";
 
+import { ClockIcon, ZapIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +20,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { refreshRoutines } from "./data";
 import { EventFields, eventConfig } from "./event-fields"; // trigger module
@@ -47,6 +49,10 @@ export function CreateRoutineDialog({
 			instructions: v.instructions,
 			timezone: timezone(),
 		};
+		if (onEvent && !v.slug) {
+			toast.error("Pick an app and an event.");
+			return false;
+		}
 		const res = await (onEvent // trigger module
 			? api.api["routine-triggers"].$post({
 					json: { ...base, slug: v.slug, config: eventConfig(v) },
@@ -70,16 +76,22 @@ export function CreateRoutineDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-lg">
-				<Form action={create} defaults={{ startAt: tomorrowNine() }}>
-					<DialogHeader>
+			<DialogContent className="max-h-[90vh] gap-0 overflow-hidden p-0 sm:max-w-lg">
+				<Form
+					action={create}
+					defaults={{ startAt: tomorrowNine() }}
+					className="flex max-h-[90vh] min-h-0 flex-col"
+				>
+					<DialogHeader className="border-b p-6 pb-4">
 						<DialogTitle>New routine</DialogTitle>
 						<DialogDescription>
-							The assistant runs this on its own, at the time you pick. Each run
-							gets its own chat.
+							{onEvent
+								? "The assistant runs this on its own when the app event happens."
+								: "The assistant runs this on its own, at the time you pick."}{" "}
+							Each run gets its own chat.
 						</DialogDescription>
 					</DialogHeader>
-					<FieldGroup>
+					<FieldGroup className="min-h-0 overflow-y-auto p-6 *:shrink-0">
 						<FormField
 							name="name"
 							label="Name"
@@ -96,14 +108,27 @@ export function CreateRoutineDialog({
 							placeholder="Read my unread email and today's calendar, and send me a short brief on Slack."
 						/>
 						{/* trigger module */}
-						<label className="flex items-center gap-2 text-sm">
-							<input
-								type="checkbox"
-								checked={onEvent}
-								onChange={(e) => setOnEvent(e.target.checked)}
-							/>
-							Run when something happens in a connected app
-						</label>
+						<Field>
+							<FieldLabel>When should it run?</FieldLabel>
+							<ToggleGroup
+								variant="outline"
+								size="sm"
+								className="grid w-full grid-cols-2"
+								value={[onEvent ? "event" : "time"]}
+								onValueChange={(v: string[]) =>
+									v[0] && setOnEvent(v[0] === "event")
+								}
+							>
+								<ToggleGroupItem value="time">
+									<ClockIcon />
+									On a schedule
+								</ToggleGroupItem>
+								<ToggleGroupItem value="event">
+									<ZapIcon />
+									When an app event happens
+								</ToggleGroupItem>
+							</ToggleGroup>
+						</Field>
 						{onEvent ? (
 							<EventFields />
 						) : (
@@ -122,7 +147,7 @@ export function CreateRoutineDialog({
 							</>
 						)}
 					</FieldGroup>
-					<DialogFooter>
+					<DialogFooter className="border-t p-4">
 						<Button
 							type="button"
 							variant="outline"
