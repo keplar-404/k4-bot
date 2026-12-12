@@ -1,7 +1,7 @@
 "use client";
 
 import { SquarePenIcon, Trash2Icon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +24,11 @@ import { type AgentFields, AgentForm } from "./agent-form";
 
 // agent_event.line is int4: a bigger number makes Postgres fail.
 const NO_EVENTS = "2147483647";
+
+// Opens one agent's editor from elsewhere (the right panel's Memory card).
+export const EDIT_AGENT = "k4:edit-agent";
+export const editAgent = (id: string) =>
+	window.dispatchEvent(new CustomEvent(EDIT_AGENT, { detail: id }));
 
 // Right-click (or long-press) a row: edit or delete its agent.
 export function AgentMenu({
@@ -60,6 +65,19 @@ export function AgentMenu({
 					pending.current = undefined;
 				}, 30_000);
 			}));
+
+	const startEdit = () => {
+		setEditing(undefined);
+		setWantEdit(true);
+		setOpen(true);
+		void change();
+	};
+	useEffect(() => {
+		const on = (e: Event) =>
+			(e as CustomEvent<string>).detail === chat.id && startEdit();
+		window.addEventListener(EDIT_AGENT, on);
+		return () => window.removeEventListener(EDIT_AGENT, on);
+	});
 
 	async function change() {
 		setLoading(true);
@@ -117,14 +135,7 @@ export function AgentMenu({
 			<ContextMenu onOpenChange={(o) => o && void load()}>
 				<ContextMenuTrigger className="contents">{children}</ContextMenuTrigger>
 				<ContextMenuContent className="min-w-44">
-					<ContextMenuItem
-						onClick={() => {
-							setEditing(undefined);
-							setWantEdit(true);
-							setOpen(true);
-							void change();
-						}}
-					>
+					<ContextMenuItem onClick={startEdit}>
 						<SquarePenIcon />
 						Edit agent
 					</ContextMenuItem>

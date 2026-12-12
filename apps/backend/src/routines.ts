@@ -49,8 +49,14 @@ export const routines = new Hono<Env>()
 				id: routine.id,
 				name: routine.name,
 				enabled: routine.enabled,
+				// For the sidebar's "Daily · 9:00 AM" line; "" startAt = started by an event.
+				startAt: routine.startAt,
+				repeat: routine.repeat,
 				// Table-qualified on purpose: a bare "id" here would mean the subquery's own a.id.
 				needs: sql<number>`(select count(*)::int from user_routine_approval a where a.routine_id = "user_routine"."id" and a.status = 'pending')`,
+				lastRun: sql<
+					string | null
+				>`(select max(r.started_at) from user_routine_run r where r.routine_id = "user_routine"."id")`,
 			})
 			.from(routine)
 			.where(eq(routine.userId, userId))

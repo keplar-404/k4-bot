@@ -61,6 +61,7 @@ export type CachedListItem = {
 	avatar?: string | null;
 	updatedAt?: string;
 	blurb?: string | null;
+	status?: string | null;
 	attention?: number;
 };
 export const getCachedList = () =>

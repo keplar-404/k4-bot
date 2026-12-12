@@ -4,7 +4,7 @@ import { wipeChat } from "@repo/shared/chat-wipe";
 import { agentGroup, groupMember } from "@repo/shared/groups";
 import { MAX_MEMORY_CHARS, memoryFacts } from "@repo/shared/memory";
 import { agentEvent, chat } from "@repo/shared/schema";
-import { and, desc, eq, gt, or, sql } from "drizzle-orm";
+import { type AnyColumn, and, desc, eq, gt, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
@@ -21,6 +21,23 @@ const avatar = z.string().regex(AVATAR_REF).nullable().optional();
 const eveUrl = process.env.EVE_URL ?? webUrl;
 
 // Chained so Hono RPC infers route types.
+// Approvals and questions still waiting for the user in a session.
+export const attentionSql = (
+	session: AnyColumn,
+) => sql<number>`(select count(*)::int from agent_event o
+	where o.session_id = ${session} and o.type = 'interaction.opened'
+	and not exists (select 1 from agent_event s
+		where s.session_id = o.session_id and s.type = 'interaction.settled'
+		and s.data->>'interactionId' = o.data->>'interactionId'))`;
+
+// The agent's last reply, trimmed: the sidebar's status line.
+// ponytail: walks the session's events backwards via the PK; add a last_reply column if lists get slow.
+export const statusSql = (session: AnyColumn) => sql<
+	string | null
+>`(select left(e.data->>'value', 80) from agent_event e
+	where e.session_id = ${session} and e.type = 'content.completed' and e.data->>'kind' = 'text'
+	order by e.line desc, e.index desc limit 1)`;
+
 export const chats = new Hono<Env>()
 	.use(requireUser)
 	// Admin chat made on first visit; unique index blocks parallel inserts.
@@ -37,11 +54,8 @@ export const chats = new Hono<Env>()
 					blurb: sql<string | null>`left(${chat.instructions}, 80)`,
 					updatedAt: chat.updatedAt,
 					// Approvals and questions still waiting for the user in this chat's session.
-					attention: sql<number>`(select count(*)::int from agent_event o
-						where o.session_id = ${chat.eveSessionId} and o.type = 'interaction.opened'
-						and not exists (select 1 from agent_event s
-							where s.session_id = o.session_id and s.type = 'interaction.settled'
-							and s.data->>'interactionId' = o.data->>'interactionId'))`,
+					attention: attentionSql(chat.eveSessionId),
+					status: statusSql(chat.eveSessionId),
 				})
 				.from(chat)
 				.where(

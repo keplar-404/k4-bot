@@ -1,12 +1,13 @@
 "use client";
 
-import { LoaderCircleIcon } from "lucide-react";
+import { LoaderCircleIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BotAvatar } from "@/components/bot-avatar";
+import { BotAvatar, Crown } from "@/components/bot-avatar";
 import {
 	SidebarGroup,
+	SidebarGroupAction,
 	SidebarGroupLabel,
 	SidebarMenu,
 	SidebarMenuButton,
@@ -32,7 +33,35 @@ type Chat = {
 	updatedAt?: string;
 	blurb?: string | null;
 	attention?: number;
+	status?: string | null;
 };
+
+// Second line of a sidebar row: what the agent needs, else its last reply.
+export function StatusLine({
+	attention,
+	status,
+}: {
+	attention?: number;
+	status?: string | null;
+}) {
+	const text = attention
+		? "Needs your approval"
+		: status
+				?.replace(/[*_`#>]+/g, "")
+				.replace(/\s+/g, " ")
+				.trim();
+	if (!text) return null;
+	return (
+		<span
+			className={cn(
+				"truncate text-xs",
+				attention ? "font-medium text-primary" : "text-muted-foreground",
+			)}
+		>
+			{text}
+		</span>
+	);
+}
 
 // "3:10 AM" today, "Yesterday", a weekday this week, else a short date.
 export function when(iso?: string) {
@@ -97,7 +126,7 @@ export function ChatHistory() {
 		if (!loading)
 			void putCachedList(
 				chats.map(
-					({ id, title, admin, avatar, updatedAt, blurb, attention }) => ({
+					({
 						id,
 						title,
 						admin,
@@ -105,6 +134,16 @@ export function ChatHistory() {
 						updatedAt,
 						blurb,
 						attention,
+						status,
+					}) => ({
+						id,
+						title,
+						admin,
+						avatar,
+						updatedAt,
+						blurb,
+						attention,
+						status,
 					}),
 				),
 			);
@@ -129,8 +168,6 @@ export function ChatHistory() {
 	}
 
 	const row = (chat: Chat) => {
-		// The Admin row shows only its name.
-		const blurb = chat.admin ? "" : chat.blurb?.trim();
 		return (
 			<SidebarMenuItem key={chat.id}>
 				<AgentMenu
@@ -147,14 +184,19 @@ export function ChatHistory() {
 						isActive={pathname === `/dashboard/chat/${chat.id}`}
 						tooltip={chat.title}
 						render={<Link href={`/dashboard/chat/${chat.id}`} />}
-						className="h-11 gap-2.5 px-2 data-active:bg-linear-to-r data-active:from-primary/15 data-active:to-transparent"
+						className="h-14 gap-3 px-2.5 group-data-[collapsible=icon]:[&_img]:size-7! group-data-[collapsible=icon]:[&_.k4-stack]:w-7! group-data-[collapsible=icon]:[&_.k4-stack]:overflow-hidden group-data-[collapsible=icon]:[&_.k4-tile]:size-7! group-data-[collapsible=icon]:[&_svg.k4-crown]:hidden data-active:bg-linear-to-r data-active:from-primary/15 data-active:to-transparent"
 					>
-						<BotAvatar chatId={chat.id} avatar={chat.avatar} size={30} />
+						<span className="relative shrink-0">
+							<BotAvatar chatId={chat.id} avatar={chat.avatar} size={40} />
+							{chat.admin && (
+								<Crown className="absolute -top-1.5 -right-0.5 w-3.5 rotate-[20deg] drop-shadow" />
+							)}
+						</span>
 						<span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
 							<span className="flex items-baseline gap-2">
 								<span
 									className={cn(
-										"min-w-0 flex-1 truncate font-semibold",
+										"min-w-0 flex-1 truncate font-semibold text-[15px]",
 										deleting.has(chat.id) && "shimmer",
 									)}
 								>
@@ -175,11 +217,7 @@ export function ChatHistory() {
 									{when(chat.updatedAt)}
 								</span>
 							</span>
-							{blurb && (
-								<span className="truncate text-muted-foreground text-xs">
-									{blurb}
-								</span>
-							)}
+							<StatusLine attention={chat.attention} status={chat.status} />
 						</span>
 						{deleting.has(chat.id) && (
 							<LoaderCircleIcon className="animate-spin text-muted-foreground" />
@@ -194,6 +232,18 @@ export function ChatHistory() {
 			<SidebarGroupLabel className="text-[11px] tracking-wider uppercase">
 				Agents
 			</SidebarGroupLabel>
+			<SidebarGroupAction
+				title="New agent"
+				// Same as Ctrl K: the New chat button owns the dialog.
+				onClick={() =>
+					window.dispatchEvent(
+						new KeyboardEvent("keydown", { key: "k", ctrlKey: true }),
+					)
+				}
+			>
+				<PlusIcon />
+				<span className="sr-only">New agent</span>
+			</SidebarGroupAction>
 			<SidebarMenu>
 				{loading &&
 					[0, 1, 2, 3, 4].map((i) => (

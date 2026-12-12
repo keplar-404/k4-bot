@@ -45,10 +45,10 @@ export function AppSidebar({
 							tooltip="K4"
 							render={<Link href="/dashboard/chat" />}
 						>
-							<div className="flex aspect-square size-6 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+							<div className="flex aspect-square size-7 items-center justify-center rounded-lg bg-linear-to-br from-primary to-amber-400 text-primary-foreground shadow-sm">
 								<BotIcon className="size-3.5" />
 							</div>
-							<span className="truncate font-bold text-base tracking-tight">
+							<span className="flex-1 truncate font-bold text-base tracking-tight">
 								K4
 							</span>
 						</SidebarMenuButton>
@@ -84,7 +84,7 @@ export function AppSidebar({
 				</div>
 			</SidebarHeader>
 			<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-			<SidebarContent>
+			<SidebarContent className="px-1">
 				<Glide items={MENU_ITEMS} className="bg-sidebar-accent" />
 				<GroupsNav />
 				<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />

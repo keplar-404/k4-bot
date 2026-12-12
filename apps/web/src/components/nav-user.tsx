@@ -2,7 +2,6 @@
 
 import {
 	BrainIcon,
-	ChevronsUpDownIcon,
 	LayoutGridIcon,
 	LogOutIcon,
 	SettingsIcon,
@@ -11,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { type Section, SettingsDialog } from "@/components/settings-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -75,16 +75,24 @@ export function NavUser({
 	);
 	return (
 		<SidebarMenu>
-			<SidebarMenuItem>
+			<SidebarMenuItem className="flex items-center gap-0.5">
 				<DropdownMenu>
 					<DropdownMenuTrigger
 						render={
-							<SidebarMenuButton size="lg" className="aria-expanded:bg-muted" />
+							<SidebarMenuButton
+								size="lg"
+								className="min-w-0 flex-1 aria-expanded:bg-muted"
+							/>
 						}
 					>
 						{avatar}
-						{who}
-						<ChevronsUpDownIcon className="ml-auto size-4" />
+						<div className="grid flex-1 text-left text-sm leading-tight">
+							<span className="truncate font-medium">{user.name}</span>
+							<span className="flex items-center gap-1.5 text-muted-foreground text-xs">
+								<span className="size-1.5 rounded-full bg-emerald-500" />
+								Active
+							</span>
+						</div>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent
 						className="w-fit"
@@ -123,6 +131,16 @@ export function NavUser({
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>
+				<Button
+					size="icon-sm"
+					variant="ghost"
+					aria-label="Settings"
+					title="Settings"
+					className="text-muted-foreground group-data-[collapsible=icon]:hidden"
+					onClick={openSettings("account")}
+				>
+					<SettingsIcon />
+				</Button>
 				<SettingsDialog
 					open={settingsOpen}
 					onOpenChange={setSettingsOpen}

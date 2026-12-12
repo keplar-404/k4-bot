@@ -34,3 +34,10 @@ Opening the dialog: one 171 ms long task (25 thumbnails + live mount). Color cha
 
 - Sidebar group rows use `GroupAvatar`: up to four member faces in a 2x2 grid, name, then member names.
 - The group dialog shows each agent's face next to its name.
+
+## Sidebar status lines
+
+- Agent and group rows show "Needs your approval" when interactions are open, else the agent's last reply (`statusSql` in `apps/backend/src/chats.ts`, last `content.completed` text event, 80 chars).
+- Routine rows show the last run time (`lastRun`, max `started_at`).
+- Groups with no reply yet show their member names (`groups.ts`, own chats only).
+- Right panel: fixed Start/Files/Computer tabs, the agent peeks over its computer card, steps as a timeline, Memory card with Edit (opens the agent editor via `editAgent`).

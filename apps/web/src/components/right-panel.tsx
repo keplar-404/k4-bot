@@ -67,6 +67,9 @@ const TOOLS = {
 	},
 } as const;
 type Tool = keyof typeof TOOLS;
+// Always shown, never closed: the panel's three homes.
+const FIXED: string[] = ["start", "files", "computer"];
+
 const TAB = {
 	start: { label: "Start", Icon: CompassIcon },
 	...TOOLS,
@@ -97,15 +100,15 @@ export function RightPanel() {
 			className="h-full gap-0"
 		>
 			<div className="flex h-16 shrink-0 items-center gap-1 border-b px-2 group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-				<TabsList className="h-9! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-xl bg-muted/60 p-1 [scrollbar-width:none]">
-					{tabs.map((id) => {
+				<TabsList className="h-9! w-full min-w-0 justify-start gap-0.5 overflow-x-auto rounded-xl bg-muted/60 p-1 [scrollbar-width:none]">
+					{[...FIXED, ...tabs.filter((t) => !FIXED.includes(t))].map((id) => {
 						const { label, Icon } = openFiles[id]
 							? { label: openFiles[id].name, Icon: FileIcon }
 							: TAB[id as keyof typeof TAB];
 						return (
 							<span
 								key={id}
-								className="group/tab flex h-7 items-center rounded-lg pr-1 transition-colors has-data-active:bg-card has-data-active:shadow-sm"
+								className="group/tab flex h-7 flex-1 items-center justify-center rounded-lg pr-1 transition-colors has-data-active:bg-card has-data-active:shadow-sm"
 							>
 								<TabsTrigger
 									value={id}
@@ -116,14 +119,16 @@ export function RightPanel() {
 										{label}
 									</span>
 								</TabsTrigger>
-								<button
-									type="button"
-									aria-label={`Close ${label}`}
-									onClick={() => closePanelTab(id)}
-									className="invisible rounded p-0.5 text-muted-foreground group-hover/tab:visible group-has-data-active/tab:visible hover:bg-accent hover:text-foreground focus-visible:visible"
-								>
-									<XIcon className="size-3" />
-								</button>
+								{!FIXED.includes(id) && (
+									<button
+										type="button"
+										aria-label={`Close ${label}`}
+										onClick={() => closePanelTab(id)}
+										className="invisible rounded p-0.5 text-muted-foreground group-hover/tab:visible group-has-data-active/tab:visible hover:bg-accent hover:text-foreground focus-visible:visible"
+									>
+										<XIcon className="size-3" />
+									</button>
+								)}
 							</span>
 						);
 					})}

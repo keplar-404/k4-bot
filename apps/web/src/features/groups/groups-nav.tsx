@@ -4,8 +4,8 @@ import { PlusIcon, SquarePenIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { GroupAvatar } from "@/components/bot-avatar";
-import { when } from "@/components/chat-history";
+import { GroupStack } from "@/components/bot-avatar";
+import { StatusLine, when } from "@/components/chat-history";
 import {
 	ContextMenu,
 	ContextMenuContent,
@@ -55,14 +55,19 @@ export function GroupsNav() {
 										isActive={pathname === href}
 										tooltip={g.name}
 										render={<Link href={href} />}
-										className="h-12 gap-2.5 px-2 data-active:bg-linear-to-r data-active:from-primary/15 data-active:to-transparent"
+										className="h-14 gap-3 px-2.5 group-data-[collapsible=icon]:[&_img]:size-7! group-data-[collapsible=icon]:[&_.k4-stack]:w-7! group-data-[collapsible=icon]:[&_.k4-stack]:overflow-hidden group-data-[collapsible=icon]:[&_.k4-stack>*:not(:first-child)]:hidden group-data-[collapsible=icon]:[&_.k4-tile]:size-7! group-data-[collapsible=icon]:[&_svg.k4-crown]:hidden data-active:bg-linear-to-r data-active:from-primary/15 data-active:to-transparent"
 									>
-										<GroupAvatar members={g.members} />
-										<span className="min-w-0 flex-1 truncate font-semibold">
-											{g.name}
-										</span>
-										<span className="shrink-0 text-[11px] text-muted-foreground">
-											{when(g.updatedAt ?? undefined)}
+										<GroupStack members={g.members} />
+										<span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
+											<span className="flex items-baseline gap-2">
+												<span className="min-w-0 flex-1 truncate font-semibold text-[15px]">
+													{g.name}
+												</span>
+												<span className="mr-[3px] shrink-0 text-[11px] text-muted-foreground">
+													{when(g.updatedAt ?? undefined)}
+												</span>
+											</span>
+											<StatusLine attention={g.attention} status={g.status} />
 										</span>
 									</SidebarMenuButton>
 								</ContextMenuTrigger>

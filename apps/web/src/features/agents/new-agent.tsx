@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon } from "lucide-react";
+import { SquarePenIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -66,12 +66,13 @@ export function NewAgentButton() {
 			<SidebarMenuButton
 				variant="outline"
 				tooltip="New chat"
+				className="h-9 rounded-lg bg-card shadow-sm"
 				onClick={() => {
 					setOpens((n) => n + 1);
 					setOpen(true);
 				}}
 			>
-				<PlusIcon />
+				<SquarePenIcon />
 				<span className="font-medium">New chat</span>
 				<Kbd className="ml-auto font-mono">Ctrl K</Kbd>
 			</SidebarMenuButton>

@@ -267,34 +267,45 @@ const clock = (s: number) =>
 
 // The agent itself shows what it's doing: live only while the turn runs or waits.
 function StepFace({
-	running,
-	waiting,
-	thinking,
+	state,
 }: {
-	running: boolean;
-	waiting: boolean;
-	thinking: boolean;
+	state: "idle" | "thinking" | "working" | "waiting" | "blocked" | "done";
 }) {
 	const chatId = useContext(ChatFace);
 	const avatar = useChatAvatarRef(chatId);
-	const live = running || waiting;
+	// Always live: it follows the cursor and acts out the turn's state.
+	// ponytail: one live face per turn; the shared loop pauses off-screen ones.
 	return (
 		<BotAvatar
 			chatId={chatId ?? "new"}
 			avatar={avatar}
-			size={live ? 22 : 20}
-			live={live}
-			state={
-				waiting
-					? "waiting"
-					: thinking
-						? "thinking"
-						: running
-							? "working"
-							: "idle"
-			}
+			size={34}
+			live
+			state={state}
+			mood={state === "done" ? "happy" : undefined}
 		/>
 	);
+}
+
+// What the face acts out: the last step decides while the turn runs.
+function faceState(
+	steps: Step[],
+	running: boolean,
+	waiting: boolean,
+	justDone: boolean,
+) {
+	if (waiting) return "waiting";
+	const tools = steps.filter((p) => p.type === "tool");
+	if (running) {
+		const last = steps.filter((p) => p.type !== "text").at(-1);
+		return last?.type === "tool" &&
+			!("output" in last && last.output) &&
+			!last.error
+			? "working"
+			: "thinking";
+	}
+	if (tools.some((p) => p.error)) return "blocked";
+	return justDone ? "done" : "idle";
 }
 
 function Steps({
@@ -315,15 +326,23 @@ function Steps({
 	const open = manual ?? (running || waiting);
 	const secs = useElapsed(running, id === "pending");
 	const count = steps.filter((p) => p.type !== "text").length;
+	// A short celebration when this turn finishes while you watch.
+	const [justDone, setJustDone] = useState(false);
+	const wasRunning = useRef(running);
+	useEffect(() => {
+		if (wasRunning.current && !running) {
+			setJustDone(true);
+			const t = setTimeout(() => setJustDone(false), 6000);
+			wasRunning.current = running;
+			return () => clearTimeout(t);
+		}
+		wasRunning.current = running;
+	}, [running]);
 	return (
 		<Trace>
 			<TraceCollapsible open={open} onOpenChange={setManual}>
 				<TraceCollapsibleTrigger>
-					<StepFace
-						running={running}
-						waiting={waiting}
-						thinking={running && count === 0}
-					/>
+					<StepFace state={faceState(steps, running, waiting, justDone)} />
 					<TraceLine status={running ? "running" : undefined}>
 						<TraceTitle>{running ? "Deep diving" : "Steps"}</TraceTitle>
 						{running ? (

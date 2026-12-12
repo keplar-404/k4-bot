@@ -7,12 +7,16 @@ import {
 	PowerIcon,
 	XIcon,
 } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { BotAvatar } from "@/components/bot-avatar";
 import { ToolRow } from "@/components/chat/messages";
 import { useMemberScreens } from "@/components/chat/subagents";
 import { Button } from "@/components/ui/button";
+import { editAgent } from "@/features/agents/edit-agent";
 import { api } from "@/lib/api";
+import { useChatAvatarRef } from "@/lib/avatar";
 import {
 	useComputerBusy,
 	useComputerSession,
@@ -20,6 +24,8 @@ import {
 } from "@/lib/chat-ui";
 
 export function ComputerPanel() {
+	const chatId = usePathname().match(/^\/dashboard\/chat\/([^/]+)/)?.[1];
+	const avatarRef = useChatAvatarRef(chatId);
 	// One live view per screen seen, kept connected so switching is instant.
 	// ponytail: hidden screens keep streaming (max 5); drop the oldest if bandwidth matters.
 	const [views, setViews] = useState<
@@ -115,6 +121,46 @@ export function ComputerPanel() {
 		control && k === key ? u : `${u}&view_only=true`;
 	const uptime = useUptime(url ? view?.startedAt : undefined);
 
+	// What the peeking bot shows: it mirrors the computer.
+	const mood: {
+		state: "idle" | "thinking" | "working" | "blocked" | "done";
+		label: string;
+		tone: string;
+		halo: string;
+	} = paused
+		? {
+				state: "idle",
+				label: "Napping",
+				tone: "text-muted-foreground",
+				halo: "opacity-0",
+			}
+		: error
+			? {
+					state: "blocked",
+					label: "Can't start",
+					tone: "text-destructive",
+					halo: "bg-destructive/40 opacity-100",
+				}
+			: !url
+				? {
+						state: "thinking",
+						label: "Booting up…",
+						tone: "text-amber-400",
+						halo: "bg-amber-400/40 animate-pulse opacity-100",
+					}
+				: busy
+					? {
+							state: "working",
+							label: "Working…",
+							tone: "text-primary",
+							halo: "bg-primary/50 animate-pulse opacity-100",
+						}
+					: {
+							state: "done",
+							label: "Ready",
+							tone: "text-emerald-400",
+							halo: "bg-emerald-400/30 opacity-100",
+						};
 	return (
 		<div className="flex h-full min-h-0 flex-col gap-3 p-3">
 			{screens.size > 0 && (
@@ -141,20 +187,54 @@ export function ComputerPanel() {
 				onClick={() => setExpanded(false)}
 				className={expanded ? "fixed inset-0 z-40 bg-black/60" : "hidden"}
 			/>
+			{!expanded && chatId && (
+				// The agent peeks over its computer.
+				<div className="relative mt-7 h-0" aria-hidden>
+					<span className="pointer-events-none absolute right-5 -bottom-7 z-10 flex items-end gap-1.5">
+						{!paused && (
+							<span
+								className={`mb-6 rounded-full border bg-card px-2 py-0.5 font-medium text-[11px] shadow-sm transition-colors ${mood.tone}`}
+							>
+								{mood.label}
+							</span>
+						)}
+						<span className="relative">
+							{/* A soft halo that breathes while the agent drives the computer. */}
+							<span
+								className={`absolute inset-0 rounded-full blur-md transition-opacity ${mood.halo}`}
+							/>
+							{paused && (
+								<span className="absolute -top-3 -right-1 animate-bounce font-bold text-muted-foreground text-xs [animation-duration:2.4s]">
+									z<span className="text-[9px]">z</span>
+								</span>
+							)}
+							<BotAvatar
+								chatId={chatId}
+								avatar={avatarRef}
+								size={44}
+								live={!paused}
+								// Asleep: a still face with closed eyes, no cursor following.
+								asleep={paused}
+								state={mood.state}
+								mood={mood.state === "done" ? "happy" : undefined}
+							/>
+						</span>
+					</span>
+				</div>
+			)}
 			<section
 				aria-label="Your computer"
 				className={`flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm ${expanded ? "fixed inset-4 z-50 shadow-2xl" : "shrink-0"}`}
 			>
-				<div className="flex h-9 shrink-0 items-center gap-2 border-b px-2 text-xs">
+				<div className="flex h-11 shrink-0 items-center gap-2 px-3 text-xs">
 					<span
 						className={`size-2 rounded-full ${url ? "bg-emerald-500 shadow-[0_0_8px] shadow-emerald-500/60" : "bg-muted-foreground"}`}
 						aria-hidden
 					/>
-					<span className="font-medium">
-						{url ? "Live" : paused ? "Off" : "Starting"}
-					</span>
+					<span className="font-semibold text-sm">Cloud Computer</span>
 					<span className="truncate text-muted-foreground">
-						{view?.desktop === "agent" ? "Agent's desktop" : "Your desktop"}
+						{url ? "Live" : paused ? "Off" : "Starting"}
+						{view?.desktop === "agent" ? " · agent's desktop" : ""}
 					</span>
 					<span className="ml-auto font-mono text-muted-foreground tabular-nums">
 						{uptime}
@@ -192,7 +272,7 @@ export function ComputerPanel() {
 					</div>
 				</div>
 				<div
-					className={`relative bg-muted/40 ${expanded ? "min-h-0 flex-1" : "aspect-[16/10] w-full"}`}
+					className={`relative overflow-hidden bg-muted/40 ${expanded ? "min-h-0 flex-1" : "mx-3 mb-3 aspect-[16/10] rounded-xl"}`}
 				>
 					{!paused &&
 						Object.entries(views).map(([k, v]) => (
@@ -208,7 +288,18 @@ export function ComputerPanel() {
 						<div className="flex h-full flex-col items-center justify-center p-6 text-center text-sm text-muted-foreground">
 							Your computer is off. Nothing is billed; files are kept.
 						</div>
-					) : url ? null : error ? (
+					) : url ? (
+						!control && (
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => setControl(true)}
+								className="absolute right-2 bottom-2 border-primary/70 bg-background/80 text-primary backdrop-blur hover:bg-background"
+							>
+								Take control
+							</Button>
+						)
+					) : error ? (
 						<div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm">
 							<p>Couldn't start your computer.</p>
 							<Button size="sm" variant="outline" onClick={turnOn}>
@@ -226,16 +317,59 @@ export function ComputerPanel() {
 					)}
 				</div>
 			</section>
-			<div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto rounded-2xl border bg-card p-3 text-sm shadow-sm">
+			<div className="flex min-h-0 shrink flex-col gap-2.5 overflow-y-auto rounded-2xl border bg-card p-4 text-sm shadow-sm">
 				<p className="font-semibold text-sm">Computer steps</p>
+				<p className="text-muted-foreground text-xs">Activity</p>
 				{steps.length === 0 ? (
 					<p className="text-xs text-muted-foreground">
 						No computer steps yet.
 					</p>
 				) : (
-					steps.map((p) => <ToolRow key={p.callId} part={p} />)
+					<div className="ml-1 flex flex-col gap-2.5 border-border border-l border-dashed pl-4 [&>*]:relative [&>*]:before:absolute [&>*]:before:top-2 [&>*]:before:-left-[19.5px] [&>*]:before:size-1.5 [&>*]:before:rounded-full [&>*]:before:bg-muted-foreground">
+						{steps.map((p) => (
+							<ToolRow key={p.callId} part={p} />
+						))}
+					</div>
 				)}
 			</div>
+			<MemoryCard />
+		</div>
+	);
+}
+
+// The open agent's memory, read on chat change. Edit it via right-click → Edit agent.
+function MemoryCard() {
+	const id = usePathname().match(/^\/dashboard\/chat\/([^/]+)/)?.[1];
+	const [memory, setMemory] = useState<string>();
+	useEffect(() => {
+		setMemory(undefined);
+		if (!id) return;
+		let live = true;
+		void api.api.chats[":id"]
+			.$get({ param: { id }, query: { after: "2147483647" } })
+			.then((r) => (r.ok ? r.json() : undefined))
+			.then((b) => live && setMemory(b?.chat.memory ?? ""))
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [id]);
+	if (!id || memory === undefined) return null;
+	return (
+		<div className="shrink-0 rounded-2xl border bg-card p-4 text-sm shadow-sm">
+			<div className="mb-1.5 flex items-center justify-between">
+				<p className="font-semibold text-sm">Memory</p>
+				<button
+					type="button"
+					onClick={() => editAgent(id)}
+					className="font-medium text-primary text-xs hover:underline"
+				>
+					Edit
+				</button>
+			</div>
+			<p className="line-clamp-3 whitespace-pre-line text-muted-foreground text-xs">
+				{memory || "Nothing saved yet."}
+			</p>
 		</div>
 	);
 }

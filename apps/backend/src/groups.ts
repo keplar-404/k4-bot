@@ -9,6 +9,7 @@ import { and, count, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
+import { attentionSql, statusSql } from "./chats";
 import { db } from "./db";
 
 const eveUrl = process.env.EVE_URL ?? webUrl;
@@ -56,24 +57,39 @@ export const groups = new Hono<Env>()
 					id: agentGroup.id,
 					name: chat.title,
 					updatedAt: chat.updatedAt,
+					attention: attentionSql(chat.eveSessionId),
+					status: statusSql(chat.eveSessionId),
 				})
 				.from(agentGroup)
 				.innerJoin(chat, eq(chat.id, agentGroup.id))
 				.where(eq(agentGroup.userId, userId))
 				.orderBy(desc(agentGroup.createdAt)),
 			db
-				.select({ groupId: groupMember.groupId, chatId: groupMember.chatId })
+				.select({
+					groupId: groupMember.groupId,
+					chatId: groupMember.chatId,
+					title: chat.title,
+				})
 				.from(groupMember)
+				// Own chats only: a member title never leaks across users.
+				.innerJoin(
+					chat,
+					and(eq(chat.id, groupMember.chatId), eq(chat.userId, userId)),
+				)
 				.where(eq(groupMember.userId, userId)),
 		]);
 		return c.json(
 			{
-				groups: rows.map((g) => ({
-					...g,
-					members: members
-						.filter((m) => m.groupId === g.id)
-						.map((m) => m.chatId),
-				})),
+				groups: rows.map((g) => {
+					const inGroup = members.filter((m) => m.groupId === g.id);
+					return {
+						...g,
+						members: inGroup.map((m) => m.chatId),
+						// No reply yet: the line under the name lists who is in it.
+						status:
+							g.status ?? (inGroup.map((m) => m.title).join(", ") || null),
+					};
+				}),
 			},
 			200,
 		);

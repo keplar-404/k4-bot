@@ -84,11 +84,34 @@ export function useAvatar(ref: string | null | undefined, chatId: string) {
 
 // Still frames, drawn once per shape and color. Shown as <img>, so the SVG can never run script.
 const stills = new Map<string, string>();
-export function stillUrl(def: AvatarDefinition, color: string, mood?: "happy") {
-	const key = `${def.id}:${def.body.path.length}:${color}:${mood ?? ""}`;
+// Closed eyes: each eye rect (ink fill) flattened into a short line near its bottom.
+const EYE =
+	/<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.-]+)" height="([\d.-]+)" rx="[\d.-]+" fill="#151515"\/>/g;
+const closeEyes = (svg: string) =>
+	svg.replace(
+		EYE,
+		(_, x, y, w, h) =>
+			`<rect x="${x}" y="${+y + +h * 0.62}" width="${w}" height="2.6" rx="1.3" fill="#151515"/>`,
+	);
+
+export function stillUrl(
+	def: AvatarDefinition,
+	color: string,
+	mood?: "happy",
+	asleep = false,
+) {
+	const key = `${def.id}:${def.body.path.length}:${color}:${mood ?? ""}:${asleep}`;
 	let url = stills.get(key);
 	if (!url) {
-		const svg = renderAvatarSvg(def, { color, depth: 6, mood });
+		// Facing front at rest: no idle turn or eye wander in a still.
+		const raw = renderAvatarSvg(def, {
+			color,
+			depth: 6,
+			mood,
+			gaze: { x: 0, y: 0 },
+			reducedMotion: true,
+		});
+		const svg = asleep ? closeEyes(raw) : raw;
 		url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 		if (stills.size > 300) stills.clear();
 		stills.set(key, url);
