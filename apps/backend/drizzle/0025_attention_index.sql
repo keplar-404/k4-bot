@@ -1,0 +1,1 @@
+CREATE INDEX "agent_event_interaction_idx" ON "agent_event" USING btree ("session_id",("data"->>'interactionId')) WHERE "agent_event"."type" in ('interaction.opened', 'interaction.settled');

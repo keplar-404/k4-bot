@@ -163,7 +163,12 @@ export function ModelPicker({
 				<Tabs value={via} onValueChange={(v) => setVia(String(v))}>
 					<TabsList
 						variant="line"
-						className="w-full justify-start overflow-x-auto px-2 pt-1"
+						// One sideways row: no scrollbar (it drew arrows), and a plain mouse wheel scrolls it.
+						className="w-full justify-start overflow-x-auto overflow-y-hidden px-2 pt-1 [scrollbar-width:none]"
+						onWheel={(ev) => {
+							if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX))
+								ev.currentTarget.scrollLeft += ev.deltaY;
+						}}
 					>
 						{tabs.map((g) => {
 							const name = g.replace(/^byok:/, "");
@@ -438,6 +443,8 @@ export function ImagePicker({ value, onChange }: PickerProps) {
 		? []
 		: all.filter((x) => `${x.name} ${x.lab} ${x.id}`.toLowerCase().includes(q));
 	const labs = [...new Set(shown.map((x) => x.lab))];
+	// The id's prefix is the models.dev logo name ("Black Forest Labs" isn't; black-forest-labs is).
+	const logo = (id: string) => <ProviderLogo provider={id.split("/")[0]} />;
 	const close = () => {
 		setOpen(false);
 		setQuery("");
@@ -466,7 +473,7 @@ export function ImagePicker({ value, onChange }: PickerProps) {
 					/>
 				}
 			>
-				<ImageIcon />
+				{current ? logo(current.id) : <ImageIcon />}
 				<span className="hidden max-w-32 truncate sm:inline">
 					{current?.name ?? value.split("/").pop()}
 				</span>
@@ -475,7 +482,7 @@ export function ImagePicker({ value, onChange }: PickerProps) {
 			<PopoverContent
 				align="start"
 				side="top"
-				className="w-[min(22rem,calc(100vw-1.5rem))] gap-0 overflow-hidden p-0"
+				className="w-[min(24rem,calc(100vw-1.5rem))] gap-0 overflow-hidden p-0"
 			>
 				<label className="flex items-center gap-2 border-b px-3 text-muted-foreground">
 					<SearchIcon className="size-3.5 shrink-0" />
@@ -519,9 +526,9 @@ export function ImagePicker({ value, onChange }: PickerProps) {
 											aria-pressed={on}
 											title={item.id}
 											onClick={() => choose(item.id)}
-											className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+											className="flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
 										>
-											<ProviderLogo provider={lab} />
+											{logo(item.id)}
 											<span
 												className={`truncate ${on ? "font-medium" : "text-foreground/80"}`}
 											>
@@ -530,9 +537,9 @@ export function ImagePicker({ value, onChange }: PickerProps) {
 											{item.edit && (
 												<span
 													title="Takes an image too: attach one and use /image to edit it"
-													className="ml-auto shrink-0 rounded border px-1 text-[10px] text-muted-foreground"
+													className="ml-auto shrink-0 rounded border px-1.5 text-[10px] text-muted-foreground"
 												>
-													Edits images
+													Edits
 												</span>
 											)}
 											<CheckIcon

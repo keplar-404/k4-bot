@@ -1,4 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
+import { AVATAR_REF } from "@repo/shared/avatar";
 import { wipeChat } from "@repo/shared/chat-wipe";
 import { agentGroup, groupMember } from "@repo/shared/groups";
 import { MAX_MEMORY_CHARS, memoryFacts } from "@repo/shared/memory";
@@ -7,6 +8,7 @@ import { and, desc, eq, gt, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { type Env, requireUser, webUrl } from "./auth";
+import { ownsAvatar } from "./avatars";
 import { db } from "./db";
 
 const chatId = zValidator("param", z.object({ id: z.uuid() }), (result, c) => {
@@ -14,6 +16,7 @@ const chatId = zValidator("param", z.object({ id: z.uuid() }), (result, c) => {
 });
 
 const instructions = z.string().trim().max(4000).optional();
+const avatar = z.string().regex(AVATAR_REF).nullable().optional();
 
 const eveUrl = process.env.EVE_URL ?? webUrl;
 
@@ -29,7 +32,16 @@ export const chats = new Hono<Env>()
 					id: chat.id,
 					title: chat.title,
 					admin: chat.admin,
+					avatar: chat.avatar,
+					// Trimmed in SQL: the list carries a preview, not the whole text.
+					blurb: sql<string | null>`left(${chat.instructions}, 80)`,
 					updatedAt: chat.updatedAt,
+					// Approvals and questions still waiting for the user in this chat's session.
+					attention: sql<number>`(select count(*)::int from agent_event o
+						where o.session_id = ${chat.eveSessionId} and o.type = 'interaction.opened'
+						and not exists (select 1 from agent_event s
+							where s.session_id = o.session_id and s.type = 'interaction.settled'
+							and s.data->>'interactionId' = o.data->>'interactionId'))`,
 				})
 				.from(chat)
 				.where(
@@ -59,14 +71,21 @@ export const chats = new Hono<Env>()
 		"/",
 		zValidator(
 			"json",
-			z.object({ title: z.string().trim().min(1).max(200), instructions }),
+			z.object({
+				title: z.string().trim().min(1).max(200),
+				instructions,
+				avatar,
+			}),
 		),
 		async (c) => {
+			const userId = c.get("user").id;
+			if (!(await ownsAvatar(userId, c.req.valid("json").avatar ?? null)))
+				return c.json({ error: "Unknown avatar" }, 400);
 			const [row] = await db
 				.insert(chat)
 				.values({
 					id: crypto.randomUUID(),
-					userId: c.get("user").id,
+					userId,
 					...c.req.valid("json"),
 				})
 				.returning({ id: chat.id });
@@ -142,6 +161,7 @@ export const chats = new Hono<Env>()
 					eveSessionId: z.string().min(1).max(200).optional(),
 					title: z.string().trim().min(1).max(200).optional(),
 					instructions,
+					avatar,
 					memory: z.string().max(MAX_MEMORY_CHARS).optional(),
 					// The memory the editor started from: a save the agent made since wins.
 					memoryWas: z.string().max(MAX_MEMORY_CHARS).optional(),
@@ -155,6 +175,8 @@ export const chats = new Hono<Env>()
 			const { memory, memoryWas, ...rest } = c.req.valid("json");
 			const id = c.req.valid("param").id;
 			const userId = c.get("user").id;
+			if (rest.avatar && !(await ownsAvatar(userId, rest.avatar)))
+				return c.json({ error: "Unknown avatar" }, 400);
 			const [row] = await db
 				.update(chat)
 				.set({

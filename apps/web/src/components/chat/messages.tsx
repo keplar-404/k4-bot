@@ -10,14 +10,14 @@ import {
 	GlobeIcon,
 	LoaderCircleIcon,
 	MessageSquareTextIcon,
-	SparklesIcon,
 	ThumbsDownIcon,
 	ThumbsUpIcon,
 	Volume2Icon,
 	WrenchIcon,
 } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
+import { BotAvatar } from "@/components/bot-avatar";
 import { FileCard } from "@/components/chat/file-card";
 import { isCommand } from "@/components/chat/prompt-menu";
 import { type Replay, ReplayCard } from "@/components/chat/replay-card";
@@ -45,6 +45,7 @@ import {
 	TraceLine,
 	TraceTitle,
 } from "@/components/ui/trace";
+import { ChatFace, useChatAvatarRef } from "@/lib/avatar";
 import { useManualOpen } from "@/lib/chat-ui";
 import {
 	memberReplies,
@@ -264,36 +265,35 @@ const clock = (s: number) =>
 		? `${s.toFixed(1)}s`
 		: `${Math.floor(s / 60)}m ${(s % 60).toFixed(1)}s`;
 
-function AgentLogo() {
+// The agent itself shows what it's doing: live only while the turn runs or waits.
+function StepFace({
+	running,
+	waiting,
+	thinking,
+}: {
+	running: boolean;
+	waiting: boolean;
+	thinking: boolean;
+}) {
+	const chatId = useContext(ChatFace);
+	const avatar = useChatAvatarRef(chatId);
+	const live = running || waiting;
 	return (
-		<span
-			aria-hidden="true"
-			className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
-		>
-			<SparklesIcon className="size-3" />
-		</span>
-	);
-}
-
-const DRIVE = Array.from(
-	{ length: 9 },
-	(_, i) => ((i % 3) + Math.abs(Math.floor(i / 3) - 1)) * 90,
-);
-function WorkingLoader() {
-	return (
-		<span
-			aria-hidden="true"
-			className="grid size-5 shrink-0 grid-cols-[repeat(3,4px)] place-content-center gap-[1.5px]"
-		>
-			{DRIVE.map((delay, i) => (
-				<span
-					// biome-ignore lint/suspicious/noArrayIndexKey: fixed grid of cells
-					key={i}
-					className="size-1 animate-[pixel-on_650ms_ease-in-out_infinite] rounded-[1px] bg-primary opacity-15 motion-reduce:animate-none"
-					style={{ animationDelay: `${delay}ms` }}
-				/>
-			))}
-		</span>
+		<BotAvatar
+			chatId={chatId ?? "new"}
+			avatar={avatar}
+			size={live ? 22 : 20}
+			live={live}
+			state={
+				waiting
+					? "waiting"
+					: thinking
+						? "thinking"
+						: running
+							? "working"
+							: "idle"
+			}
+		/>
 	);
 }
 
@@ -319,7 +319,11 @@ function Steps({
 		<Trace>
 			<TraceCollapsible open={open} onOpenChange={setManual}>
 				<TraceCollapsibleTrigger>
-					{running ? <WorkingLoader /> : <AgentLogo />}
+					<StepFace
+						running={running}
+						waiting={waiting}
+						thinking={running && count === 0}
+					/>
 					<TraceLine status={running ? "running" : undefined}>
 						<TraceTitle>{running ? "Deep diving" : "Steps"}</TraceTitle>
 						{running ? (

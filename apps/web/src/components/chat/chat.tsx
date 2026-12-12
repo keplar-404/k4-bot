@@ -18,7 +18,6 @@ import {
 import {
 	ArrowUpIcon,
 	LoaderCircleIcon,
-	MessageCircleDashedIcon,
 	MicIcon,
 	PaperclipIcon,
 	PlusIcon,
@@ -27,6 +26,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { BotAvatar } from "@/components/bot-avatar";
 import { MessagesSkeleton } from "@/components/chat/chat-skeleton";
 import { ChatStats } from "@/components/chat/chat-stats";
 import {
@@ -81,8 +81,9 @@ import {
 	MessageScrollerViewport,
 	useMessageScrollerScrollable,
 } from "@/components/ui/message-scroller";
-import { api, notifyChatsChanged } from "@/lib/api";
+import { api, notifyAttention, notifyChatsChanged } from "@/lib/api";
 import { getToken } from "@/lib/auth-client";
+import { ChatFace, useChatAvatarRef } from "@/lib/avatar";
 import {
 	dropCachedChat,
 	forgetChatCheck,
@@ -221,6 +222,7 @@ export function Chat({
 	events?: unknown[];
 }) {
 	const chatIdRef = useRef(savedChatId);
+	const avatarRef = useChatAvatarRef(savedChatId);
 	const savedSessionRef = useRef(sessionId ?? undefined);
 	const [followAgents] = useState(() => followNew(events));
 	const agent = useEveAgent({
@@ -339,7 +341,11 @@ export function Chat({
 	];
 	const hidden = Math.max(0, rows.length - shown);
 	// A turn paused on a question isn't running: no timer, normal Send.
-	const waiting = openInteractions(agent.view).length > 0;
+	const open = openInteractions(agent.view).length;
+	const waiting = open > 0;
+	useEffect(() => {
+		if (chatIdRef.current) notifyAttention(chatIdRef.current, open);
+	}, [open]);
 	const running = activeTurn(agent.view) !== undefined && !waiting;
 	const busy = agent.status === "busy" || running;
 	const voice = useDictation((text) =>
@@ -547,359 +553,369 @@ export function Chat({
 	}
 
 	return (
-		<MessageScrollerProvider autoScroll>
-			<div className="flex h-[calc(100dvh-4rem)] min-h-0 w-full flex-col gap-2 px-3 pb-1.5 *:mx-auto *:w-full *:max-w-4xl sm:px-6">
-				<div className="min-h-0 flex-1 max-w-none!">
-					{resuming && empty ? (
-						<MessagesSkeleton />
-					) : empty ? (
-						<Empty className="h-full">
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<MessageCircleDashedIcon />
-								</EmptyMedia>
-								<EmptyTitle>What should we do?</EmptyTitle>
-								<EmptyDescription>
-									Pick a suggestion below or type your own message.
-								</EmptyDescription>
-							</EmptyHeader>
-						</Empty>
-					) : (
-						<MessageScroller>
-							<MessageScrollerViewport className="scrollbar-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-								<MessageScrollerContent
-									aria-busy={busy}
-									className="mx-auto max-w-4xl gap-6 pb-8"
-								>
-									{rows.slice(hidden).map(([m, o, key, ended]) => (
-										<MessageScrollerItem key={key} messageId={key}>
-											{m.role === "user" ? (
-												<UserMessage message={m} />
-											) : (
-												<AssistantMessage
-													message={m}
-													streaming={
-														!ended &&
-														!waiting &&
-														m.metadata?.status === "streaming"
-													}
-													order={o}
-												/>
-											)}
-										</MessageScrollerItem>
-									))}
-									{busy && live.at(-1)?.role === "user" && (
-										<MessageScrollerItem messageId="pending">
-											<PendingAssistant />
-										</MessageScrollerItem>
-									)}
-								</MessageScrollerContent>
-							</MessageScrollerViewport>
-							<OlderMessages
-								hidden={hidden}
-								onMore={() => setShown((n) => n + PAGE)}
-							/>
-							<MessageScrollerButton />
-						</MessageScroller>
-					)}
-				</div>
-
-				{!busy && !resuming && empty && (
-					<div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
-						{SUGGESTIONS.map((s) => (
-							<Button
-								key={s}
-								variant="outline"
-								size="sm"
-								className="shrink-0"
-								onClick={() => void send(s)}
-							>
-								{s}
-							</Button>
-						))}
-					</div>
-				)}
-
-				{agent.error && !busy && !dead && (
-					<p role="alert" className="text-sm text-destructive">
-						{agent.error.message}
-					</p>
-				)}
-
-				{!resuming && !dead && (
-					<OpenRequests
-						view={agent.view}
-						onAnswer={(answers) =>
-							agent.respond(answers).catch((error: unknown) => {
-								if (isDeadSession(error))
-									return void toast.info(
-										"This session is no longer running (it was on another computer, or the agent restarted). Send a message to continue the chat.",
-									);
-								if (!/resuming/.test(String((error as Error)?.message)))
-									toast.error("Could not send your answer. Try again.");
-								throw error;
-							})
-						}
-					/>
-				)}
-
-				<form
-					ref={formRef}
-					className="relative"
-					onSubmit={(e) => {
-						e.preventDefault();
-						void send(input);
-					}}
-				>
-					{menu.menu}
-					<InputGroup className="isolate overflow-hidden rounded-xl bg-card shadow-md transition-[border-color,box-shadow] has-[[data-slot=input-group-control]:focus-visible]:ring-2 dark:bg-card">
-						{sweep > 0 && (
-							<span
-								key={sweep}
-								data-sweep
-								aria-hidden
-								className="pointer-events-none absolute inset-0 -z-10 animate-[sweep_900ms_cubic-bezier(0.16,1,0.3,1)_both] bg-[linear-gradient(90deg,transparent,oklch(0.72_0.19_25/0.6),oklch(0.8_0.17_85/0.6),oklch(0.75_0.18_150/0.6),oklch(0.7_0.15_240/0.6),oklch(0.65_0.2_300/0.6),transparent)]"
-							/>
-						)}
-						{(upload || menu.chipList) && (
-							<InputGroupAddon
-								align="block-start"
-								className="flex-wrap gap-1.5"
-							>
-								{menu.chipList}
-								{upload && (
-									<Attachment
-										size="xs"
-										state={upload.state}
-										className="max-w-56 animate-[pop-in_200ms_cubic-bezier(0.23,1,0.32,1)_both]"
+		<ChatFace value={chatIdRef.current}>
+			<MessageScrollerProvider autoScroll>
+				<div className="flex h-[calc(100dvh-4rem)] min-h-0 w-full flex-col gap-2 px-3 pb-1.5 *:mx-auto *:w-full *:max-w-4xl sm:px-6">
+					<div className="min-h-0 flex-1 max-w-none!">
+						{resuming && empty ? (
+							<MessagesSkeleton />
+						) : empty ? (
+							<Empty className="h-full">
+								<EmptyHeader>
+									<EmptyMedia>
+										<BotAvatar
+											chatId={chatIdRef.current ?? "new"}
+											avatar={avatarRef}
+											size={88}
+											live
+											label="Your agent"
+										/>
+									</EmptyMedia>
+									<EmptyTitle>What should we do?</EmptyTitle>
+									<EmptyDescription>
+										Pick a suggestion below or type your own message.
+									</EmptyDescription>
+								</EmptyHeader>
+							</Empty>
+						) : (
+							<MessageScroller>
+								<MessageScrollerViewport className="scrollbar-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+									<MessageScrollerContent
+										aria-busy={busy}
+										className="mx-auto max-w-4xl gap-6 pb-8"
 									>
-										{upload.read && upload.type?.startsWith("image/") ? (
-											<AttachmentMedia variant="image">
-												<Dialog>
-													<DialogTrigger
-														aria-label={`Preview ${upload.name}`}
-														className="size-full cursor-zoom-in"
-													>
-														<img
-															src={upload.read}
-															alt=""
-															className="size-full object-cover"
-														/>
-													</DialogTrigger>
-													<DialogContent
-														showCloseButton={false}
-														className="w-auto max-w-[90vw] bg-transparent p-0 ring-0 sm:max-w-[90vw]"
-													>
-														<img
-															src={upload.read}
-															alt={upload.name}
-															className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain"
-														/>
-													</DialogContent>
-												</Dialog>
-											</AttachmentMedia>
-										) : (
-											<AttachmentMedia>
-												<PaperclipIcon />
-											</AttachmentMedia>
+										{rows.slice(hidden).map(([m, o, key, ended]) => (
+											<MessageScrollerItem key={key} messageId={key}>
+												{m.role === "user" ? (
+													<UserMessage message={m} />
+												) : (
+													<AssistantMessage
+														message={m}
+														streaming={
+															!ended &&
+															!waiting &&
+															m.metadata?.status === "streaming"
+														}
+														order={o}
+													/>
+												)}
+											</MessageScrollerItem>
+										))}
+										{busy && live.at(-1)?.role === "user" && (
+											<MessageScrollerItem messageId="pending">
+												<PendingAssistant />
+											</MessageScrollerItem>
 										)}
-										<AttachmentContent>
-											<AttachmentTitle>{upload.name}</AttachmentTitle>
-											{upload.state === "error" && (
-												<AttachmentDescription>
-													Upload failed
-												</AttachmentDescription>
-											)}
-										</AttachmentContent>
-										<AttachmentActions>
-											<AttachmentAction
-												aria-label="Remove file"
-												onClick={() => setUpload(undefined)}
-											>
-												<XIcon />
-											</AttachmentAction>
-										</AttachmentActions>
-									</Attachment>
-								)}
-							</InputGroupAddon>
-						)}
-						<div className="relative w-full">
-							<div
-								ref={marksRef}
-								aria-hidden
-								className="pointer-events-none absolute inset-0 overflow-hidden px-2.5 py-2 text-base break-words whitespace-pre-wrap text-transparent md:text-sm"
-							>
-								{withCommands(
-									`${input}
-`,
-									// -mx cancels px so the box widens without moving the text under it.
-									"-mx-1 rounded-md bg-primary/20 px-1 py-0.5 text-transparent ring-1 ring-primary/50",
-								)}
-							</div>
-							<InputGroupTextarea
-								ref={inputRef}
-								value={input}
-								onChange={(e) => {
-									setInput(e.target.value);
-									menu.onType();
-								}}
-								placeholder={
-									voice.state === "recording"
-										? "Listening…"
-										: running
-											? "Steer the assistant…"
-											: "Ask anything. @ for files and apps, / for commands"
-								}
-								aria-label="Message"
-								aria-expanded={menu.open}
-								disabled={resuming}
-								className="relative max-h-40 min-h-14 text-base md:text-sm"
-								onScroll={(e) => {
-									if (marksRef.current)
-										marksRef.current.scrollTop = e.currentTarget.scrollTop;
-								}}
-								onKeyDown={(e) => {
-									if (menu.onKeyDown(e)) return e.preventDefault();
-									if (
-										e.key === "Enter" &&
-										!e.shiftKey &&
-										!e.nativeEvent.isComposing
-									) {
-										e.preventDefault();
-										formRef.current?.requestSubmit();
-									}
-								}}
-							/>
-						</div>
-						<InputGroupAddon align="block-end" className="pt-1">
-							<input
-								ref={fileRef}
-								type="file"
-								hidden
-								onChange={(e) => {
-									const f = e.target.files?.[0];
-									e.target.value = "";
-									if (f) void attach(f);
-								}}
-							/>
-							<InputGroupButton
-								type="button"
-								size="icon-sm"
-								variant={menu.plus ? "secondary" : "ghost"}
-								aria-label="Add files, web search and apps"
-								aria-expanded={menu.plus}
-								disabled={upload?.state === "uploading"}
-								className="rounded-lg transition-transform active:scale-95"
-								onClick={menu.togglePlus}
-							>
-								<PlusIcon
-									className={
-										menu.plus
-											? "rotate-45 transition-transform"
-											: "transition-transform"
-									}
+									</MessageScrollerContent>
+								</MessageScrollerViewport>
+								<OlderMessages
+									hidden={hidden}
+									onMore={() => setShown((n) => n + PAGE)}
 								/>
-							</InputGroupButton>
-							{voice.supported && (
-								<InputGroupButton
-									type="button"
-									size="icon-sm"
-									variant={voice.state === "recording" ? "default" : "ghost"}
-									aria-pressed={voice.state === "recording"}
-									disabled={voice.state === "working"}
-									aria-label={
-										voice.state === "recording"
-											? "Stop and type what I said"
-											: "Voice typing"
-									}
-									title={
-										voice.state === "recording"
-											? "Stop and type what I said"
-											: "Voice typing"
-									}
-									onClick={voice.toggle}
+								<MessageScrollerButton />
+							</MessageScroller>
+						)}
+					</div>
+
+					{!busy && !resuming && empty && (
+						<div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
+							{SUGGESTIONS.map((s) => (
+								<Button
+									key={s}
+									variant="outline"
+									size="sm"
+									className="shrink-0"
+									onClick={() => void send(s)}
 								>
-									{voice.state === "working" ? (
-										<LoaderCircleIcon className="animate-spin" />
-									) : voice.state === "recording" ? (
-										<span
-											aria-hidden
-											className="flex h-3.5 items-center gap-0.5"
-										>
-											{[0, 150, 300].map((d) => (
-												<span
-													key={d}
-													className="h-full w-0.5 animate-[eq-bounce_900ms_ease-in-out_infinite] rounded-full bg-current"
-													style={{ animationDelay: `${d}ms` }}
-												/>
-											))}
-										</span>
-									) : (
-										<MicIcon />
-									)}
-								</InputGroupButton>
-							)}
-							<ModelPicker
-								model={model}
-								effort={effort}
-								onModel={(m) => {
-									if (m !== model && modelIn(own, m).flagship)
-										setSweep((s) => s + 1);
-									setModel(m);
-									setEffort(undefined);
-								}}
-								onEffort={setEffort}
-							/>
-							{textOnly && <VisionPicker value={vision} onChange={setVision} />}
-							<ImagePicker value={image} onChange={setImage} />
-							<ModePicker value={mode} onChange={setMode} />
-							{running && !input.trim() ? (
-								<InputGroupButton
-									type="button"
-									size="icon-sm"
-									variant="default"
-									className="ml-auto rounded-lg transition-transform active:scale-95"
-									onClick={() => void agent.cancel()}
-								>
-									<SquareIcon />
-									<span className="sr-only">Stop</span>
-								</InputGroupButton>
-							) : (
-								<InputGroupButton
-									type="submit"
-									size="icon-sm"
-									variant="default"
-									className="ml-auto rounded-lg transition-transform enabled:active:scale-95"
-									disabled={!input.trim() || resuming || !!pending}
-								>
-									{pending ? (
-										<LoaderCircleIcon className="animate-spin" />
-									) : (
-										<ArrowUpIcon />
-									)}
-									<span className="sr-only">{pending ?? "Send"}</span>
-								</InputGroupButton>
-							)}
-						</InputGroupAddon>
-					</InputGroup>
-				</form>
-				<div
-					aria-live="polite"
-					className="flex h-5 shrink-0 items-center justify-center"
-				>
-					{pending ? (
-						<p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-							<LoaderCircleIcon aria-hidden className="size-3 animate-spin" />
-							{pending}
+									{s}
+								</Button>
+							))}
+						</div>
+					)}
+
+					{agent.error && !busy && !dead && (
+						<p role="alert" className="text-sm text-destructive">
+							{agent.error.message}
 						</p>
-					) : (
-						<ChatStats
+					)}
+
+					{!resuming && !dead && (
+						<OpenRequests
 							view={agent.view}
-							contextWindow={current.contextWindow}
+							onAnswer={(answers) =>
+								agent.respond(answers).catch((error: unknown) => {
+									if (isDeadSession(error))
+										return void toast.info(
+											"This session is no longer running (it was on another computer, or the agent restarted). Send a message to continue the chat.",
+										);
+									if (!/resuming/.test(String((error as Error)?.message)))
+										toast.error("Could not send your answer. Try again.");
+									throw error;
+								})
+							}
 						/>
 					)}
+
+					<form
+						ref={formRef}
+						className="relative"
+						onSubmit={(e) => {
+							e.preventDefault();
+							void send(input);
+						}}
+					>
+						{menu.menu}
+						<InputGroup className="isolate overflow-hidden rounded-xl bg-card shadow-md transition-[border-color,box-shadow] has-[[data-slot=input-group-control]:focus-visible]:ring-2 dark:bg-card">
+							{sweep > 0 && (
+								<span
+									key={sweep}
+									data-sweep
+									aria-hidden
+									className="pointer-events-none absolute inset-0 -z-10 animate-[sweep_900ms_cubic-bezier(0.16,1,0.3,1)_both] bg-[linear-gradient(90deg,transparent,oklch(0.72_0.19_25/0.6),oklch(0.8_0.17_85/0.6),oklch(0.75_0.18_150/0.6),oklch(0.7_0.15_240/0.6),oklch(0.65_0.2_300/0.6),transparent)]"
+								/>
+							)}
+							{(upload || menu.chipList) && (
+								<InputGroupAddon
+									align="block-start"
+									className="flex-wrap gap-1.5"
+								>
+									{menu.chipList}
+									{upload && (
+										<Attachment
+											size="xs"
+											state={upload.state}
+											className="max-w-56 animate-[pop-in_200ms_cubic-bezier(0.23,1,0.32,1)_both]"
+										>
+											{upload.read && upload.type?.startsWith("image/") ? (
+												<AttachmentMedia variant="image">
+													<Dialog>
+														<DialogTrigger
+															aria-label={`Preview ${upload.name}`}
+															className="size-full cursor-zoom-in"
+														>
+															<img
+																src={upload.read}
+																alt=""
+																className="size-full object-cover"
+															/>
+														</DialogTrigger>
+														<DialogContent
+															showCloseButton={false}
+															className="w-auto max-w-[90vw] bg-transparent p-0 ring-0 sm:max-w-[90vw]"
+														>
+															<img
+																src={upload.read}
+																alt={upload.name}
+																className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain"
+															/>
+														</DialogContent>
+													</Dialog>
+												</AttachmentMedia>
+											) : (
+												<AttachmentMedia>
+													<PaperclipIcon />
+												</AttachmentMedia>
+											)}
+											<AttachmentContent>
+												<AttachmentTitle>{upload.name}</AttachmentTitle>
+												{upload.state === "error" && (
+													<AttachmentDescription>
+														Upload failed
+													</AttachmentDescription>
+												)}
+											</AttachmentContent>
+											<AttachmentActions>
+												<AttachmentAction
+													aria-label="Remove file"
+													onClick={() => setUpload(undefined)}
+												>
+													<XIcon />
+												</AttachmentAction>
+											</AttachmentActions>
+										</Attachment>
+									)}
+								</InputGroupAddon>
+							)}
+							<div className="relative w-full">
+								<div
+									ref={marksRef}
+									aria-hidden
+									className="pointer-events-none absolute inset-0 overflow-hidden px-2.5 py-2 text-base break-words whitespace-pre-wrap text-transparent md:text-sm"
+								>
+									{withCommands(
+										`${input}
+`,
+										// -mx cancels px so the box widens without moving the text under it.
+										"-mx-1 rounded-md bg-primary/20 px-1 py-0.5 text-transparent ring-1 ring-primary/50",
+									)}
+								</div>
+								<InputGroupTextarea
+									ref={inputRef}
+									value={input}
+									onChange={(e) => {
+										setInput(e.target.value);
+										menu.onType();
+									}}
+									placeholder={
+										voice.state === "recording"
+											? "Listening…"
+											: running
+												? "Steer the assistant…"
+												: "Ask anything. @ for files and apps, / for commands"
+									}
+									aria-label="Message"
+									aria-expanded={menu.open}
+									disabled={resuming}
+									className="relative max-h-40 min-h-14 text-base md:text-sm"
+									onScroll={(e) => {
+										if (marksRef.current)
+											marksRef.current.scrollTop = e.currentTarget.scrollTop;
+									}}
+									onKeyDown={(e) => {
+										if (menu.onKeyDown(e)) return e.preventDefault();
+										if (
+											e.key === "Enter" &&
+											!e.shiftKey &&
+											!e.nativeEvent.isComposing
+										) {
+											e.preventDefault();
+											formRef.current?.requestSubmit();
+										}
+									}}
+								/>
+							</div>
+							<InputGroupAddon align="block-end" className="pt-1">
+								<input
+									ref={fileRef}
+									type="file"
+									hidden
+									onChange={(e) => {
+										const f = e.target.files?.[0];
+										e.target.value = "";
+										if (f) void attach(f);
+									}}
+								/>
+								<InputGroupButton
+									type="button"
+									size="icon-sm"
+									variant={menu.plus ? "secondary" : "ghost"}
+									aria-label="Add files, web search and apps"
+									aria-expanded={menu.plus}
+									disabled={upload?.state === "uploading"}
+									className="rounded-lg transition-transform active:scale-95"
+									onClick={menu.togglePlus}
+								>
+									<PlusIcon
+										className={
+											menu.plus
+												? "rotate-45 transition-transform"
+												: "transition-transform"
+										}
+									/>
+								</InputGroupButton>
+								{voice.supported && (
+									<InputGroupButton
+										type="button"
+										size="icon-sm"
+										variant={voice.state === "recording" ? "default" : "ghost"}
+										aria-pressed={voice.state === "recording"}
+										disabled={voice.state === "working"}
+										aria-label={
+											voice.state === "recording"
+												? "Stop and type what I said"
+												: "Voice typing"
+										}
+										title={
+											voice.state === "recording"
+												? "Stop and type what I said"
+												: "Voice typing"
+										}
+										onClick={voice.toggle}
+									>
+										{voice.state === "working" ? (
+											<LoaderCircleIcon className="animate-spin" />
+										) : voice.state === "recording" ? (
+											<span
+												aria-hidden
+												className="flex h-3.5 items-center gap-0.5"
+											>
+												{[0, 150, 300].map((d) => (
+													<span
+														key={d}
+														className="h-full w-0.5 animate-[eq-bounce_900ms_ease-in-out_infinite] rounded-full bg-current"
+														style={{ animationDelay: `${d}ms` }}
+													/>
+												))}
+											</span>
+										) : (
+											<MicIcon />
+										)}
+									</InputGroupButton>
+								)}
+								<ModelPicker
+									model={model}
+									effort={effort}
+									onModel={(m) => {
+										if (m !== model && modelIn(own, m).flagship)
+											setSweep((s) => s + 1);
+										setModel(m);
+										setEffort(undefined);
+									}}
+									onEffort={setEffort}
+								/>
+								{textOnly && (
+									<VisionPicker value={vision} onChange={setVision} />
+								)}
+								<ImagePicker value={image} onChange={setImage} />
+								<ModePicker value={mode} onChange={setMode} />
+								{running && !input.trim() ? (
+									<InputGroupButton
+										type="button"
+										size="icon-sm"
+										variant="default"
+										className="ml-auto rounded-lg transition-transform active:scale-95"
+										onClick={() => void agent.cancel()}
+									>
+										<SquareIcon />
+										<span className="sr-only">Stop</span>
+									</InputGroupButton>
+								) : (
+									<InputGroupButton
+										type="submit"
+										size="icon-sm"
+										variant="default"
+										className="ml-auto rounded-lg transition-transform enabled:active:scale-95"
+										disabled={!input.trim() || resuming || !!pending}
+									>
+										{pending ? (
+											<LoaderCircleIcon className="animate-spin" />
+										) : (
+											<ArrowUpIcon />
+										)}
+										<span className="sr-only">{pending ?? "Send"}</span>
+									</InputGroupButton>
+								)}
+							</InputGroupAddon>
+						</InputGroup>
+					</form>
+					<div
+						aria-live="polite"
+						className="flex h-5 shrink-0 items-center justify-center"
+					>
+						{pending ? (
+							<p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+								<LoaderCircleIcon aria-hidden className="size-3 animate-spin" />
+								{pending}
+							</p>
+						) : (
+							<ChatStats
+								view={agent.view}
+								contextWindow={current.contextWindow}
+							/>
+						)}
+					</div>
 				</div>
-			</div>
-		</MessageScrollerProvider>
+			</MessageScrollerProvider>
+		</ChatFace>
 	);
 }

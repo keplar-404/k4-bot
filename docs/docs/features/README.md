@@ -21,6 +21,7 @@ This section consolidates K4 feature documentation by product area. Detailed doc
 | Ask another chat's agent (`@chat`) | [chat-agent-mentions.md](./chat-agent-mentions.md) | web, ai-agent | Implemented |
 | Agent groups | [agent-groups.md](./agent-groups.md) | web, backend, ai-agent | Implemented |
 | Chat agents, Admin chat, per-agent memory, `/clear` | [admin-chat-agents-memory.md](./admin-chat-agents-memory.md) | web, backend, ai-agent, shared | Implemented |
+| Agent avatars | [agent-avatars.md](./agent-avatars.md) | web, backend, shared | Implemented |
 | Model Providers & BYOK | [model-providers-byok.md](./model-providers-byok.md) | web, backend, ai-agent, shared | Implemented |
 | Connectors: Composio & MCP | [connectors-composio-mcp.md](./connectors-composio-mcp.md) | web, backend, ai-agent, shared | Implemented / Partial |
 | Routines & Scheduling | [routines-scheduling.md](./routines-scheduling.md) | web, backend, ai-agent, shared | Implemented / Partial |

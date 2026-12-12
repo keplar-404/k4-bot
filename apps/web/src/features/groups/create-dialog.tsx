@@ -1,10 +1,11 @@
 "use client";
 
 import { MAX_MEMBERS, newGroup } from "@repo/shared/groups-input";
-import { Trash2Icon } from "lucide-react";
+import { CheckIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { BotAvatar } from "@/components/bot-avatar";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -149,6 +150,7 @@ export function CreateGroupDialog({
 											variant="outline"
 											size="sm"
 											pressed={picked.includes(a.id)}
+											className="aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-foreground"
 											onPressedChange={(on) =>
 												setPicked((p) =>
 													on
@@ -157,7 +159,11 @@ export function CreateGroupDialog({
 												)
 											}
 										>
+											<BotAvatar chatId={a.id} avatar={a.avatar} size={18} />
 											<span className="max-w-40 truncate">{a.title}</span>
+											{picked.includes(a.id) && (
+												<CheckIcon className="text-primary" />
+											)}
 										</Toggle>
 									))}
 								</div>

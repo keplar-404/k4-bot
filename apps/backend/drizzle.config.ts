@@ -28,6 +28,7 @@ export default defineConfig({
 		"user_routine_trigger",
 		"user_group",
 		"user_group_member",
+		"user_avatar",
 	],
 	out: "./drizzle",
 	dialect: "postgresql",

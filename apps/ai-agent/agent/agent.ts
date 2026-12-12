@@ -58,6 +58,7 @@ const WRITE_TOOLS = new Set([
 	"media",
 	"video",
 	"use_connector",
+	"create_event_routine",
 ]);
 
 export default defineAgent({

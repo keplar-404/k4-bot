@@ -51,7 +51,9 @@ export const routineRun = pgTable(
 		userId: text("user_id").notNull(),
 		chatId: text("chat_id").notNull().unique(),
 		sessionId: text("session_id").unique(),
-		trigger: text("trigger").$type<"schedule" | "test" | "agent" | "event">().notNull(),
+		trigger: text("trigger")
+			.$type<"schedule" | "test" | "agent" | "event">()
+			.notNull(),
 		status: text("status").$type<RunStatus>().notNull().default("running"),
 		error: text("error"),
 		startedAt: timestamp("started_at").defaultNow().notNull(),

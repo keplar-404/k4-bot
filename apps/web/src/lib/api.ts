@@ -21,5 +21,15 @@ export const api = hc<AppType>(API_URL, {
 });
 
 export const CHATS_CHANGED = "chats-changed";
-export const notifyChatsChanged = (created?: { id: string; title: string }) =>
-	window.dispatchEvent(new CustomEvent(CHATS_CHANGED, { detail: created }));
+export const notifyChatsChanged = (created?: {
+	id: string;
+	title: string;
+	avatar?: string | null;
+	blurb?: string;
+	updatedAt?: string;
+}) => window.dispatchEvent(new CustomEvent(CHATS_CHANGED, { detail: created }));
+
+// An open chat reports how many approvals/questions wait for the user, so its sidebar badge stays current.
+export const CHAT_ATTENTION = "chat-attention";
+export const notifyAttention = (id: string, n: number) =>
+	window.dispatchEvent(new CustomEvent(CHAT_ATTENTION, { detail: { id, n } }));

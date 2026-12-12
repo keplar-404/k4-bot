@@ -54,11 +54,25 @@ export const dropCachedChat = (id: string) =>
 export const clearChatCache = () => run("readwrite", (s) => s.clear());
 
 const LIST = "__list";
-export type CachedListItem = { id: string; title: string; admin?: boolean };
+export type CachedListItem = {
+	id: string;
+	title: string;
+	admin?: boolean;
+	avatar?: string | null;
+	updatedAt?: string;
+	blurb?: string | null;
+	attention?: number;
+};
 export const getCachedList = () =>
 	run<CachedListItem[]>("readonly", (s) => s.get(LIST));
 export const putCachedList = (list: CachedListItem[]) =>
 	run("readwrite", (s) => s.put(list, LIST));
+
+// Custom avatar shapes: content ids never change, so a copy is good forever.
+export const getCachedAvatar = (id: string) =>
+	run<unknown>("readonly", (s) => s.get(`avatar:${id}`));
+export const putCachedAvatar = (id: string, definition: unknown) =>
+	run("readwrite", (s) => s.put(definition, `avatar:${id}`));
 
 export function claimChatCache(userId: string) {
 	const previous = claimed;

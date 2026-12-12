@@ -16,7 +16,7 @@ import { startRun } from "../lib/start-run";
 
 const tool = defineTool({
 	description:
-		"Create a routine: a job you run on a schedule, each run in its own chat that the user finds under Routines in the sidebar. `create` needs name, instructions (what to do each run, written for yourself), startAt (YYYY-MM-DDTHH:mm in the user's time), repeat and timezone (IANA, e.g. Asia/Dhaka). `run_test` starts one run now (needs routineId). Confirm the time and repeat with the user first.",
+		"Create a routine: a job you run on a schedule, each run in its own chat that the user finds under Routines in the sidebar. `create` needs name, instructions (what to do each run, written for yourself), startAt (YYYY-MM-DDTHH:mm in the user's time), repeat and timezone (IANA, e.g. Asia/Dhaka). `run_test` starts one run now (needs routineId). Confirm the time and repeat with the user first. For a routine that should run when something happens in an app (a new email, a new row...), use create_event_routine instead (Admin chat only; elsewhere tell the user to ask the Admin chat or use New routine > When an app event happens).",
 	inputSchema: z.object({
 		action: z.enum(["create", "run_test"]),
 		name: z.string().trim().min(1).max(60).optional(),

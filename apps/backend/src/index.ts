@@ -8,6 +8,7 @@ import { logger } from "hono/logger";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import { allowedOrigin } from "./auth";
+import { avatars } from "./avatars";
 import { chats } from "./chats";
 import { myComputer } from "./computer";
 import { files } from "./files";
@@ -76,6 +77,7 @@ const app = new Hono()
 	.route("/api/routine-triggers", routineTriggers) // trigger module
 	.route("/api/routines", routines)
 	.route("/api/groups", groups)
+	.route("/api/me/avatars", avatars)
 	.route("/api/me", me)
 	.route("/api/terminal", terminal)
 	.route("/api/transcribe", transcribe)

@@ -48,7 +48,9 @@ export function AppSidebar({
 							<div className="flex aspect-square size-6 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
 								<BotIcon className="size-3.5" />
 							</div>
-							<span className="truncate font-mono font-semibold">K4</span>
+							<span className="truncate font-bold text-base tracking-tight">
+								K4
+							</span>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 					<NewAgentButton />
@@ -72,7 +74,7 @@ export function AppSidebar({
 					<SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" />
 					<SidebarInput
 						id="chat-search"
-						placeholder="Search"
+						placeholder="Search chats, agents…"
 						aria-label="Search chats"
 						className="px-8"
 					/>

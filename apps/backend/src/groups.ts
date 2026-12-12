@@ -52,7 +52,11 @@ export const groups = new Hono<Env>()
 		const userId = c.get("user").id;
 		const [rows, members] = await Promise.all([
 			db
-				.select({ id: agentGroup.id, name: chat.title })
+				.select({
+					id: agentGroup.id,
+					name: chat.title,
+					updatedAt: chat.updatedAt,
+				})
 				.from(agentGroup)
 				.innerJoin(chat, eq(chat.id, agentGroup.id))
 				.where(eq(agentGroup.userId, userId))

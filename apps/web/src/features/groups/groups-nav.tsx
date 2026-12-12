@@ -1,15 +1,22 @@
 "use client";
 
-import { PlusIcon, SquarePenIcon, UsersIcon } from "lucide-react";
+import { PlusIcon, SquarePenIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { GroupAvatar } from "@/components/bot-avatar";
+import { when } from "@/components/chat-history";
+import {
+	ContextMenu,
+	ContextMenuContent,
+	ContextMenuItem,
+	ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import {
 	SidebarGroup,
 	SidebarGroupAction,
 	SidebarGroupLabel,
 	SidebarMenu,
-	SidebarMenuAction,
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarMenuSkeleton,
@@ -41,21 +48,31 @@ export function GroupsNav() {
 					const href = `/dashboard/chat/${g.id}`;
 					return (
 						<SidebarMenuItem key={g.id}>
-							<SidebarMenuButton
-								isActive={pathname === href}
-								tooltip={g.name}
-								render={<Link href={href} />}
-							>
-								<UsersIcon />
-								<span>{g.name}</span>
-							</SidebarMenuButton>
-							<SidebarMenuAction
-								showOnHover
-								aria-label={`Edit ${g.name}`}
-								onClick={() => setEditing(g)}
-							>
-								<SquarePenIcon />
-							</SidebarMenuAction>
+							<ContextMenu>
+								<ContextMenuTrigger className="contents">
+									<SidebarMenuButton
+										size="lg"
+										isActive={pathname === href}
+										tooltip={g.name}
+										render={<Link href={href} />}
+										className="h-12 gap-2.5 px-2 data-active:bg-linear-to-r data-active:from-primary/15 data-active:to-transparent"
+									>
+										<GroupAvatar members={g.members} />
+										<span className="min-w-0 flex-1 truncate font-semibold">
+											{g.name}
+										</span>
+										<span className="shrink-0 text-[11px] text-muted-foreground">
+											{when(g.updatedAt ?? undefined)}
+										</span>
+									</SidebarMenuButton>
+								</ContextMenuTrigger>
+								<ContextMenuContent className="min-w-44">
+									<ContextMenuItem onClick={() => setEditing(g)}>
+										<SquarePenIcon />
+										Edit group
+									</ContextMenuItem>
+								</ContextMenuContent>
+							</ContextMenu>
 						</SidebarMenuItem>
 					);
 				})}

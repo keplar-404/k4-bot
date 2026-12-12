@@ -143,11 +143,11 @@ export function ComputerPanel() {
 			/>
 			<section
 				aria-label="Your computer"
-				className={`flex flex-col overflow-hidden rounded-lg border bg-card ${expanded ? "fixed inset-4 z-50 shadow-2xl" : "shrink-0"}`}
+				className={`flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm ${expanded ? "fixed inset-4 z-50 shadow-2xl" : "shrink-0"}`}
 			>
 				<div className="flex h-9 shrink-0 items-center gap-2 border-b px-2 text-xs">
 					<span
-						className={`size-2 rounded-full ${url ? "bg-primary" : "bg-muted-foreground"}`}
+						className={`size-2 rounded-full ${url ? "bg-emerald-500 shadow-[0_0_8px] shadow-emerald-500/60" : "bg-muted-foreground"}`}
 						aria-hidden
 					/>
 					<span className="font-medium">
@@ -226,10 +226,8 @@ export function ComputerPanel() {
 					)}
 				</div>
 			</section>
-			<p className="text-xs font-medium text-muted-foreground">
-				Activity · computer steps
-			</p>
-			<div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto text-sm">
+			<div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto rounded-2xl border bg-card p-3 text-sm shadow-sm">
+				<p className="font-semibold text-sm">Computer steps</p>
 				{steps.length === 0 ? (
 					<p className="text-xs text-muted-foreground">
 						No computer steps yet.

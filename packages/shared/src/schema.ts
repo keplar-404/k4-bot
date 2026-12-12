@@ -12,6 +12,7 @@ import {
 	timestamp,
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { AvatarDefinition } from "open-bot-avatar";
 
 export const chat = pgTable(
 	"chat",
@@ -24,6 +25,8 @@ export const chat = pgTable(
 		memory: text("memory").notNull().default(""),
 		eveSessionId: text("eve_session_id").unique(),
 		admin: boolean("admin").default(false).notNull(),
+		// Short ref like "g:ghost.ff7a1a.fluffy" (see avatar.ts); null = picked from the id.
+		avatar: text("avatar"),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 		updatedAt: timestamp("updated_at")
 			.defaultNow()
@@ -48,7 +51,13 @@ export const agentEvent = pgTable(
 		data: jsonb("data"),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 	},
-	(t) => [primaryKey({ columns: [t.sessionId, t.line, t.index] })],
+	(t) => [
+		primaryKey({ columns: [t.sessionId, t.line, t.index] }),
+		// Small: only approval/question rows, for the sidebar's "needs you" count.
+		index("agent_event_interaction_idx")
+			.on(t.sessionId, sql`(${t.data}->>'interactionId')`)
+			.where(sql`${t.type} in ('interaction.opened', 'interaction.settled')`),
+	],
 );
 
 export const agentMemory = pgTable("agent_memory", {
@@ -128,4 +137,16 @@ export const userProviderKey = pgTable(
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.provider] })],
+);
+
+// Custom avatar shapes (generated or imported), stored once per user by content id.
+export const userAvatar = pgTable(
+	"user_avatar",
+	{
+		userId: text("user_id").notNull(),
+		id: text("id").notNull(),
+		definition: jsonb("definition").$type<AvatarDefinition>().notNull(),
+		createdAt: timestamp("created_at").defaultNow().notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.id] })],
 );

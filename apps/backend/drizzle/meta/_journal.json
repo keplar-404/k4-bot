@@ -169,6 +169,20 @@
       "when": 1796902003929,
       "tag": "0023_routine_trigger_module",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797073399135,
+      "tag": "0024_avatars",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797075368340,
+      "tag": "0025_attention_index",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 Read this before any code review or audit. Each item below was raised before and is either **by design** or **fixed**. Report it again only if the code it names has changed so the reason no longer holds.
 
-Last checked against code: 2026-12-10.
+Last checked against code: 2026-12-12.
 
 | # | Looks like | Status | Why it is fine | Where |
 |---|---|---|---|---|
@@ -30,6 +30,10 @@ Last checked against code: 2026-12-10.
 | 22 | The routine review shows the agent's `preview`, not the action's tool/arguments | By design | Approve runs the stored action; the preview is what the user reviews. | `apps/web/src/features/routines/routine-page.tsx`, `apps/backend/src/routines.ts` |
 | 23 | The agent's `routine` tool has no approval card in Ask mode | By design | Not in `WRITE_TOOLS`; the tool description tells the model to confirm time and repeat first. | `apps/ai-agent/agent/agent.ts`, `tools/routine.ts` |
 | 24 | A run that fails to start stays "Running" | **Fixed** (schedule, agent) | `startRun` marks it `failed`. Browser "Run test" has its own path and can still stick. | `apps/ai-agent/agent/lib/start-run.ts` |
+| 25 | Saving an avatar you already have is refused at the 30-avatar cap | **Fixed** | `save` checks for the same content id first and returns it as a no-op; only a new shape counts against the cap. API-tested 2026-12-12. | `apps/backend/src/avatars.ts` |
+| 26 | Deleting a custom avatar leaves `u:<id>` refs on chats | **Fixed** | The delete also sets `chat.avatar = null` for the user's chats using it, in one transaction; they show their default face. API-tested 2026-12-12. | `apps/backend/src/avatars.ts` |
+| 27 | Sidebar "needs you" count reads only the chat's current `eve_session_id` | By design | Approvals in older, replaced sessions can't be answered any more. As of 2026-12-12 no stored approval belongs to a helper session (checked in Neon), so none are missed. Recheck if helpers start asking for approval in their own session. | `apps/backend/src/chats.ts` |
+| 28 | Avatar SVGs from users or the model | Safe | 2 KB cap before `validateAvatar`, generated replies must pass the same validator, chats may use only gallery shapes or the user's own (`ownsAvatar`), and lists draw them as `<img>` (no script). | `packages/shared/src/avatar.ts`, `apps/backend/src/avatars.ts`, `apps/web/src/components/bot-avatar.tsx` |
 
 ## Still open (minor)
 

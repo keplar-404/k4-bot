@@ -9,13 +9,14 @@ Scope: everything about "Routines": a user-defined job (name + instructions + st
 
 ## 0. Overview
 
-A Routine is a row in `user_routine`. Three paths create runs:
+A Routine is a row in `user_routine`. Four paths create runs:
 
 | Trigger (`user_routine_run.trigger`) | Who starts the agent session | Where |
 |---|---|---|
 | `schedule` | The agent's own eve **schedule** (`cron: "*/15 * * * *"`, UTC) finds due routines and sends the routine's instructions on the `routines` channel | `apps/ai-agent/agent/schedules/routines.ts`, `lib/start-run.ts` |
 | `test` | The **browser** ("Run test" button): backend makes chat + run rows, browser creates the eve session, saves its id, sends the prompt | `apps/web/src/features/routines/start-run.ts`, `POST /api/routines/:id/runs`, `PATCH /api/routines/runs/:id` |
 | `agent` | The agent itself, from a normal chat, using the `routine` tool with `action: "run_test"` | `apps/ai-agent/agent/tools/routine.ts`, `lib/start-run.ts` |
+| `event` | A Composio trigger (app event) posted to the agent's `/routines/events` | `apps/ai-agent/agent/channels/routine-events.ts`, `lib/start-run.ts` (see §12) |
 
 Every run executes in **Full mode** (no per-call user approval prompts, `attributes.mode = "full"`). Because nobody may be watching, safety is provided by (a) a code-level **gate** (`routineGate` in `agent.ts` approval policy) that *denies* Composio/connector tool calls whose slug contains a "needs the user" verb (SEND, POST, DELETE, MERGE...), forcing the model to call **`request_approval`** which stores a **draft** in `user_routine_approval`; (b) dynamic per-run **instructions** that tell the model the same; (c) the user later clicking **Approve** in the web, at which point the **backend** (not the agent) executes the stored Composio tool + arguments via `@composio/core` as that user.
 
@@ -192,13 +193,13 @@ Lookup helpers: `runOfSession(db, sessionId)` (join run+routine by `routineRun.s
 Runs appear in the routine page's "Runs" list (latest 50). Clicking opens `/dashboard/routines/{id}/runs/{chatId}`, which loads the chat (events from `agent_event`) and lets the user continue the conversation. Follow-up turns do not change run status (hook checks `endedAt` null).
 
 ### 4. Frontend
-`routine-page.tsx` Runs list (date, error text, `test` badge for `trigger !== "schedule"` (also shows for `agent`), status badge); `run-chat.tsx`.
+`routine-page.tsx` Runs list (date, error text, badge for `trigger !== "schedule"`: `event` for event runs, `test` otherwise (also for `agent`), status badge); `run-chat.tsx`.
 
 ### 5. Backend
 `createRun` (shared), `GET /api/routines/:id` (history query), `chats.ts` hides them from Recent.
 
 ### 6. DB
-`user_routine_run`: `id` PK, `routine_id`, `user_id`, `chat_id` UNIQUE, `session_id` UNIQUE nullable, `trigger` ('schedule'|'test'|'agent'), `status` default 'running', `error`, `started_at` default now, `ended_at`; index `user_routine_run_routine_idx(routine_id, started_at)`. Related: `chat` (id, user_id, title, `eve_session_id` unique, created_at, updated_at) in `schema.ts`; `agent_event` (session_id, line, index, user_id, type, scope, data) written by `hooks/persist.ts` for all sessions.
+`user_routine_run`: `id` PK, `routine_id`, `user_id`, `chat_id` UNIQUE, `session_id` UNIQUE nullable, `trigger` ('schedule'|'test'|'agent'|'event'), `status` default 'running', `error`, `started_at` default now, `ended_at`; index `user_routine_run_routine_idx(routine_id, started_at)`. Related: `chat` (id, user_id, title, `eve_session_id` unique, created_at, updated_at) in `schema.ts`; `agent_event` (session_id, line, index, user_id, type, scope, data) written by `hooks/persist.ts` for all sessions.
 
 ### 7. External
 none.
@@ -576,7 +577,22 @@ Browser                         Backend                     Next /eve proxy -> A
 
 ---
 
-## 11. Verified vs unknown
+## 12. Module: event routines (Composio triggers)
+
+A routine can start when a connected app's event happens (new email, new row, ...) instead of on a clock. Built as a removable module: every file or line is marked `trigger module` / `Module:`.
+
+- **Create** (web `features/routines/event-fields.tsx` in `create-dialog.tsx`): pick a connected app, then one of its event types from `GET /api/routine-triggers/types?app=` (Composio `triggers.listTypes`, cached per app per day in `app_cache`, 30/min per user), fill its config form. `POST /api/routine-triggers` (`apps/backend/src/routine-triggers.ts`) checks `MAX_ROUTINES`, calls Composio `triggers.create(userId, slug, { triggerConfig })` (Composio checks the config and connection; its error is shown), then inserts the `user_routine` row (`startAt: ""`, `repeat: "once"`, so the scheduler never picks it) and the `user_routine_trigger` row in one transaction. The same trigger id twice → 409.
+- **Create from the Admin chat**: tool `create_event_routine` (`apps/ai-agent/agent/tools/create_event_routine.ts`, `adminOnly`, approval in Ask mode). Called with only `app` it lists that app's events and config fields (`triggers.listTypes`); with `slug`, `config`, `name`, `instructions` and `timezone` it does the same steps as `POST /api/routine-triggers`, inserting both rows with one `batch()` (the agent's neon-http driver has no transactions). Browser-tested 2026-12-12: a plain request ("every new IMPORTANT email, summarize it") picks this tool without naming it (the `routine` tool description points here), and a signed V3 event posted to `/routines/events` started an `event` run that received the email text.
+- **DB**: `user_routine_trigger` (`routine_id` PK → `user_routine.id` on delete cascade, `trigger_id` unique). Table in `packages/shared/src/routine-triggers.ts`; migration `0023_routine_trigger_module.sql`.
+- **Receive**: Composio posts every trigger event of the project to one webhook URL, the agent's `POST /routines/events` (`apps/ai-agent/agent/channels/routine-events.ts`). No `COMPOSIO_WEBHOOK_SECRET` → 503; body over 256 KB → 413; bad signature or age → 401 (checked by `triggers.parse` before any DB call). Only V3 `composio.trigger.message` events count; repeats by event id are dropped for 5 min (in memory, per instance). The trigger must belong to an enabled routine of the same user; unknown triggers are ignored, never deleted. Caps: 20 runs/hour per routine, 50/day per user (`overLimit`). Then `startRun(to, routine, "event", payload)` with the payload trimmed to 8,000 chars.
+- **Safety**: an event run reads text written by outsiders with nobody watching, so `routineGate` (`agent/lib/routine.ts`) denies `computer_*`, `browser`, `app`, `agent`, `create_agent`, `edit_agent`, `delete_agent`, `routine`, `connect_app`, `delete_file` and `share_file` in it. Risky app actions still become drafts (§5).
+- **Delete**: `DELETE /api/routines/:id` calls `dropRoutineTrigger` first (deletes the trigger at Composio; failure only logged); the row goes with the routine (cascade).
+- **UI**: event runs show an `event` badge in the Runs list.
+- **Dev**: Composio can't reach localhost, so `cd apps/ai-agent && bun run dev:triggers http://localhost:<eve port>/routines/events` (`scripts/trigger-listen.ts`) subscribes over Composio's WebSocket and re-posts each event signed like production. Needs `COMPOSIO_WEBHOOK_SECRET`.
+- **Production**: set the project's webhook URL in Composio to `<agent URL>/routines/events` and put its secret in `COMPOSIO_WEBHOOK_SECRET`.
+- **To remove the module**: delete `packages/shared/src/routine-triggers.ts`, `apps/backend/src/routine-triggers.ts`, `apps/ai-agent/agent/channels/routine-events.ts`, `apps/ai-agent/scripts/trigger-listen.ts`, `apps/ai-agent/test/routine-events.test.ts`, `apps/web/src/features/routines/event-fields.tsx`, `apps/ai-agent/agent/tools/create_event_routine.ts` (and its `WRITE_TOOLS` entry in `agent.ts`); drop the lines marked `trigger module` (backend `index.ts`, `routines.ts`, the event branch in `create-dialog.tsx`, `drizzle.config.ts`) and the `dev:triggers` script; remove `EVENT_OFF` from `lib/routine.ts` and `"event"` from the trigger types; generate a migration that drops `user_routine_trigger`.
+
+## 13. Verified vs unknown
 
 ### Verified by reading code (in full)
 - All endpoints, validators, limits and SQL in `apps/backend/src/routines.ts`.
